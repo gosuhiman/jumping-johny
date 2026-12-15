@@ -687,7 +687,6 @@ function startLevel(index) {
   reset(0)
 }
 let yaw = 0
-let wDown = null
 window.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('mousemove',e=>{
   if((e.buttons & 2) && rideTime===null && !won) yaw -= e.movementX*.006
@@ -702,7 +701,7 @@ window.addEventListener('keydown', e => {
     return
   }
   keys.add(e.code)
-  if(localPreview && e.code==='KeyW' && !treetops.world.visible) wDown=performance.now()
+  if(localPreview && e.code==='KeyF') startTreetops()
   if(e.code==='KeyR') startLevel(0)
   if(localPreview && e.code==='KeyP') startLevel(2)
   if(localPreview && e.code==='KeyY') startLevel(3)
@@ -712,14 +711,8 @@ window.addEventListener('keydown', e => {
     grounded=false
   }
 })
-window.addEventListener('keyup', e => {
-  keys.delete(e.code)
-  if(e.code==='KeyW' && wDown!==null) {
-    if(performance.now()-wDown<200) startTreetops()
-    wDown=null
-  }
-})
-window.addEventListener('blur', () => { keys.clear(); wDown=null })
+window.addEventListener('keyup', e => keys.delete(e.code))
+window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(won) return
