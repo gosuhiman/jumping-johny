@@ -26,6 +26,13 @@ em,b{color:#ffdc4a}
 #nextStage h2{margin:12px 0 24px}
 #nextStage button{font:inherit;font-size:22px;border:2px solid white;color:white;background:#723ab9;border-radius:16px;padding:12px 24px;margin:6px;cursor:pointer}
 #nextStage button:first-of-type{background:#007957}
+#pick{position:fixed;inset:0;text-align:center;background:linear-gradient(#14355d88,transparent 35%,transparent 65%,#142853cc)}
+#pick h1{margin:8vh auto 0;font-size:clamp(32px,7vh,74px);text-shadow:0 5px #1c3561}
+#pick h2{margin:10px;text-shadow:0 2px 6px #14355d}
+#pick div{position:absolute;bottom:12vh;left:50%;transform:translateX(-50%);display:flex;gap:4vw}
+#pick button{cursor:pointer;background:#19365d;color:white;border:3px solid white;border-radius:20px;box-shadow:0 5px #102541;padding:14px 22px;white-space:nowrap;font:bold clamp(14px,3vh,28px) "Segoe UI",sans-serif}
+#pick button:hover{background:#3d528f}
+body:has(#pick:not([hidden])) :is(header,footer,#info,#lives,#treasure){display:none}
 .half{background:linear-gradient(90deg,#ff3157 50%,black 50%);background-clip:text;color:transparent}
 @media(max-width:820px){#lives{top:85px}}
 footer{bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:clamp(12px,2vw,18px)}
@@ -35,7 +42,12 @@ footer{bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap;font-s
 <div id="lives"><div id="hearts">♥♥♥</div><div id="warning"></div></div>
 <div id="info">Do flagi!</div>
 <progress id="cloudTimer" aria-label="Czas do zniknięcia chmurki" max="1" value="1" hidden></progress>
-<footer><b>WASD / strzałki</b>   ruch　　 <b>Spacja</b>   skok　　 <span id="skyShortcut" hidden><b>C</b> Lawa　 <b>P</b> Niebo　 <b>Y</b> Macki　 <b>F</b> Upu-upu　 <b>U</b> Miód　　 </span><b>R</b>   od nowa</footer>
+<footer><b>WASD / strzałki</b> ruch　 <b>Spacja</b> skok　 <span id="skyShortcut" hidden><b>C</b> Lawa　 <b>P</b> Niebo　 <b>Y</b> Macki　 <b>F</b> Upu-upu　 <b>U</b> Miód　 </span><b>R</b> Łąka　 <b>B</b> Nowa gra</footer>
+<div id="pick">
+  <h1>Jumping <em>Johny</em></h1>
+  <h2>Wybierz postać</h2>
+  <div><button id="boy"><b>T</b> · Chłopak</button><button id="girl"><b>J</b> · Dziewczyna</button></div>
+</div>
 <div id="nextStage" hidden role="dialog" aria-labelledby="question">
   <section>
     <b>Brawo! Kraina Macek za Tobą!</b>

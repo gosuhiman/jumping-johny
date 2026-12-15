@@ -486,6 +486,23 @@ for(const side of [-1,1]) {
   box(leg,0xfff8dc,0,-.34,-.06,.28,.2,.44,.07)
 }
 const shadow = oval(scene,0x874329,0,.036,0,.45,.012,.33)
+const braids = new T.Group()
+hero.add(braids)
+for(const side of [-1,1]) {
+  oval(braids,hair,side*.44,1.35,.17,.19,.28,.18)
+  oval(braids,hair,side*.49,1.1,.23,.15,.21,.15)
+  oval(braids,0xffd21f,side*.48,1.23,.2,.17,.07,.17)
+}
+const shirt = hero.children.filter(part=>part.material?.color.getHex()===0xff512d)
+const preview = hero.clone()
+scene.add(preview)
+for(const part of shirt) {
+  const copy = preview.children[hero.children.indexOf(part)]
+  copy.material=part.material.clone()
+  copy.material.color.set(0x008e87)
+}
+preview.position.set(.98,0,0)
+preview.rotation.y=Math.PI
 const keys = new Set()
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
@@ -815,9 +832,39 @@ window.addEventListener('mousemove',e=>{
   if((e.buttons & 2) && rideTime===null && !won) yaw -= e.movementX*.006
 })
 const localPreview = import.meta.env.DEV && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)
+const pick = document.querySelector('#pick')
+function newGame() {
+  points=0
+  loot.visible=true
+  startLevel(0)
+  pick.hidden=false
+  preview.visible=true
+  shadow.visible=braids.visible=false
+  for(const part of shirt) part.material.color.set(0xff512d)
+  hero.position.set(-.98,0,0)
+  hero.rotation.set(0,Math.PI,0)
+  for(const leg of legs) leg.rotation.x=0
+}
+function chooseHero(girl) {
+  pick.hidden=true
+  preview.visible=false
+  braids.visible=girl
+  for(const part of shirt) part.material.color.set(girl?0x008e87:0xff512d)
+  keys.clear()
+  enableAudio()
+  update(0)
+}
+document.querySelector('#boy').onclick=()=>chooseHero(false)
+document.querySelector('#girl').onclick=()=>chooseHero(true)
+newGame()
 document.querySelector('#skyShortcut').hidden = !localPreview
 window.addEventListener('keydown', e => {
   if(e.repeat) return
+  if(e.code==='KeyB') return newGame()
+  if(!pick.hidden) {
+    if(e.code==='KeyT'||e.code==='KeyJ') chooseHero(e.code==='KeyJ')
+    return
+  }
   enableAudio()
   if(!nextStage.hidden && (e.code==='KeyA'||e.code==='KeyT')) {
     chooseStage(e.code==='KeyA')
@@ -848,6 +895,11 @@ window.addEventListener('keyup', e => keys.delete(e.code))
 window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
+  if(!pick.hidden) {
+    camera.position.set(0,1.75,Math.max(4.4,4/camera.aspect))
+    camera.lookAt(0,.94,0)
+    return
+  }
   if(won) return
   if(caught) {
     purpleTime += elapsed
