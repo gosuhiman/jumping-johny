@@ -243,6 +243,34 @@ purple.visible = false
 scene.add(purple)
 const beasts = []
 const fumes = []
+const rimGeometry = new T.TorusGeometry(.74,.26,7,16)
+const rimMaterial = new T.MeshStandardMaterial({color:0xc38aff})
+const cupMaterial = new T.MeshStandardMaterial({color:0x53138f})
+function addSuckers(parent,points) {
+  const rims = new T.InstancedMesh(rimGeometry,rimMaterial,points.length*2)
+  const cups = new T.InstancedMesh(sphere,cupMaterial,points.length*2)
+  parent.add(rims,cups)
+  const pose = new T.Object3D()
+  points.forEach(({p,r},i)=>{
+    const tangent = points[Math.min(i+1,points.length-1)].p.clone()
+      .sub(points[Math.max(0,i-1)].p).normalize()
+    const across = new T.Vector3().crossVectors(tangent,new T.Vector3(0,0,1)).normalize()
+    const front = new T.Vector3().crossVectors(across,tangent)
+    for(let row=0;row<2;row++) {
+      const normal = front.clone().addScaledVector(across,row ? .56 : -.56).normalize()
+      pose.position.copy(p).addScaledVector(normal,r)
+      pose.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),normal)
+      const size = r*.42
+      pose.scale.set(size,size,size*.6)
+      pose.updateMatrix()
+      cups.setMatrixAt(i*2+row,pose.matrix)
+      pose.position.addScaledVector(normal,size*.53)
+      pose.scale.setScalar(size)
+      pose.updateMatrix()
+      rims.setMatrixAt(i*2+row,pose.matrix)
+    }
+  })
+}
 function makePurple() {
   const path = []
   for(let i=0;i<=15;i++) {
@@ -289,8 +317,9 @@ function makePurple() {
     mist.material.depthWrite = false
     fumes.push(mist)
     if(i%3===0) {
-      const arm = shape(purple,new T.TubeGeometry(curl,32,.42,8),0x9823cb,side*7,-6,4-i*2.15)
-      arm.scale.y=1.6
+      const spine = new T.CatmullRomCurve3(curl.points.map(p=>new T.Vector3(p.x,p.y*1.6,p.z)))
+      const arm = shape(purple,new T.TubeGeometry(spine,48,.42,16),0x9823cb,side*7,-6,4-i*2.15)
+      addSuckers(arm,Array.from({length:22},(_,j)=>({p:spine.getPointAt((j+.5)/22),r:.42})))
     }
   }
   return path
@@ -395,11 +424,13 @@ const arms = [-1,1].map(side => {
   const pivot = new T.Group()
   strikeZone.add(pivot)
   pivot.position.set(side*5,.25,0)
+  const points = []
   for(let n=0;n<16;n++) {
     const r = .55-n*.021
-    oval(pivot,0xac29e8,-side*n*.32,.24*Math.sin(n*.4),0,.41,r,r)
-    if(n%2) oval(pivot,0xff9eed,-side*n*.32,.24*Math.sin(n*.4),r,.12,.12,.06)
+    const segment = oval(pivot,0xac29e8,-side*n*.32,.24*Math.sin(n*.4),0,.41,r,r)
+    if(n>=8 || n%2===0) points.push({p:segment.position,r})
   }
+  addSuckers(pivot,points)
   return pivot
 })
 const waterGeo = new T.PlaneGeometry(90,160,90,160)
