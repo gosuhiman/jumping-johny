@@ -110,9 +110,43 @@ function makeCourse(track,count,planks) {
   oval(track,0xffcc11,0,3.15,-finish,.16,.16,.16)
   return course
 }
+const sky = new T.Group()
+scene.add(sky)
+sky.visible = false
+let cloudTime = 0
+const cloudTimer = document.querySelector('#cloudTimer')
+function makeSky() {
+  const path = []
+  for(let n=0;n<=9;n++) {
+    const cloud = new T.Group()
+    sky.add(cloud)
+    const d = n*5
+    const width = n===0 || n===9 ? 4 : 2.8
+    cloud.position.x = n===0 || n===9 ? 0 : .65*Math.sin(n*1.35)
+    path.push([d-1.6,d+1.6,width,cloud])
+    box(cloud,0xfffaff,0,-.45,-d,width,.9,3.2,.43)
+    for(let k=0;k<8;k++) {
+      const angle = k*Math.PI/4
+      oval(cloud,k%2 ? 0xbce5ff : 0xeeeeff,Math.cos(angle)*(width/2-.34),
+        -.57,-d+Math.sin(angle)*1.25,.56,.52,.56)
+    }
+    box(cloud,0x459fec,0,.01,-d-1.16,1,.02,.15)
+  }
+  for(let n=0;n<65;n++) {
+    const x = (n%2 ? 1 : -1)*(6+Math.random()*22)
+    const z = 10-Math.random()*90
+    const h = Math.random()*14-11
+    oval(sky,0xfceaff,x,h,z,4,1.3,2)
+    oval(sky,0xffffff,x+.4,h+.65,z,2,1.6,1.6)
+  }
+  box(sky,0xffcc11,0,1.55,-45,.12,3.1,.12)
+  box(sky,0xff3559,.78,2.55,-45,1.5,.9,.09)
+  return path
+}
 const courses = [
   makeCourse(meadow,3,[0xffb95c,0xe99348]),
-  makeCourse(volcano,10,[0x645982,0x473d67])
+  makeCourse(volcano,10,[0x645982,0x473d67]),
+  makeSky()
 ]
 let motionTime = 0
 function moveBeams(dt) {
@@ -215,11 +249,12 @@ const ghosts = [0x91ecff,0xd3a4ff,0xff9ecb].map(color => {
 })
 function resetGhosts() {
   ghostTime = 0
-  lives = 3
+  lives = level===2 ? 4 : 3
   ghosts.forEach((g,n) => {
-    g.home = course[level ? 2+n*3 : 1+n]
+    g.body.visible = level!==2 || n===0
+    if(!g.body.visible) return
+    g.home = course[level===2 ? 4 : level ? 2+n*3 : 1+n]
     g.body.position.set(center(g.home),.62,-g.home[0]-2)
-    g.body.visible = true
     g.near = 0
   })
 }
@@ -232,7 +267,7 @@ function updateGhosts(dt,lastY) {
     const phase = ghostTime*1.6+g.home[0]
     const chase = Math.hypot(p.x-x,p.z+s)<4 && y>=0 && !won
     const tx = chase ? x : center(g.home)+Math.sin(phase)*.85
-    const tz = chase ? -s-.58 : -g.home[0]-2.8+Math.cos(phase)*1.8
+    const tz = chase ? -s-.58 : -(g.home[0]+g.home[1])/2+Math.cos(phase)*1.8
     const step = Math.min(1,dt*1.65/Math.max(.001,Math.hypot(tx-p.x,tz-p.z)))
     p.x += (tx-p.x)*step
     p.z += (tz-p.z)*step
@@ -253,12 +288,15 @@ function updateGhosts(dt,lastY) {
     for(const g of ghosts) g.near = 0
     longest = 0
   }
-  hearts.textContent = '♥'.repeat(lives)+'♡'.repeat(3-lives)
+  hearts.textContent = '♥'.repeat(lives)+'♡'.repeat((level===2 ? 4 : 3)-lives)
   warning.textContent = longest ? 'Wskocz na duszka! '+Math.ceil(3-longest)+' s' : ''
   return lives===0
 }
 resetGhosts()
 function reset(i) {
+  cloudTime = 0
+  cloudTimer.hidden = true
+  if(level===2) for(const beam of course) beam[3].visible = true
   for(const g of ghosts) g.near = 0
   s = i ? course[i][0]+1 : 0
   x = center(course[i])
@@ -275,8 +313,9 @@ function startLevel(index) {
   course = courses[level]
   meadow.visible = level === 0
   volcano.visible = level === 1
-  scene.background.set(level ? 0x69223b : 0x89dcff)
-  scene.fog.color.set(level ? 0xee5340 : 0xadeaff)
+  sky.visible = level === 2
+  scene.background.set([0x89dcff,0x69223b,0x579cf6][level])
+  scene.fog.color.set([0xadeaff,0xee5340,0xffdaee][level])
   untilShot = shotInterval
   target.visible = hit = false
   resetGhosts()
@@ -305,7 +344,7 @@ function update(dt, elapsed = dt) {
   speed-=22*dt
   const lastY=y
   y+=speed*dt
-  const i=course.findIndex(beam => s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam))<=beam[2]/2)
+  const i=course.findIndex(beam => beam[3].visible && s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam))<=beam[2]/2)
   shadow.visible=i>=0
   shadow.position.set(x,.04,-s)
   grounded=i>=0 && lastY>=0 && y<=0
@@ -313,20 +352,33 @@ function update(dt, elapsed = dt) {
     y=speed=0
     checkpoint=i
     if(i===course.length-1) {
-      if(level===0) {
-        startLevel(1)
+      if(level<courses.length-1) {
+        startLevel(level+1)
         return update(0)
       }
       won=true
     }
   }
+  const onCloud = level===2 && grounded && i>0 && !won
+  cloudTimer.hidden = !onCloud
+  cloudTime = onCloud ? cloudTime+elapsed : 0
+  if(onCloud) {
+    cloudTimer.value = Math.max(0,3-cloudTime)
+    if(cloudTime>=3-1e-8) {
+      course[i][3].visible = false
+      grounded = shadow.visible = false
+    }
+  }
   const struck = updateLaser(elapsed)
   if(struck || y < -5) {
-    reset(struck ? 0 : Math.max(0,checkpoint-2))
+    reset(level===2 ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
     return update(0)
   }
   if(updateGhosts(elapsed,lastY)) {
-    startLevel(level)
+    if(level===2) {
+      resetGhosts()
+      reset(Math.max(0,checkpoint-1))
+    } else startLevel(level)
     return update(0)
   }
   hero.position.set(x,y,-s)
@@ -336,10 +388,10 @@ function update(dt, elapsed = dt) {
   legs[1].rotation.x=-legs[0].rotation.x
   camera.position.set(x*.85,4.6+Math.max(0,y)*.35,5.3-s)
   camera.lookAt(x*.75,.25+Math.max(0,y-1.6)*.8,-s-2.2)
-  const title = level ? '2 · Lawa' : '1 · Łąka'
-  info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : title+' · Belki '+checkpoint+' / '+(course.length-2)
+  const title = ['1 · Łąka · Belki','2 · Lawa · Belki','3 · Niebo · Chmurki'][level]
+  info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : title+' '+checkpoint+' / '+(course.length-2)
   if (!won && untilShot <= 3) {
-    info.textContent = untilShot > 0 ? 'Uciekaj! Laser za ' + Math.ceil(untilShot) + ' s' : hit ? 'Od początku poziomu!' : 'Udało się uniknąć lasera!'
+    info.textContent = untilShot > 0 ? 'Uciekaj! Laser za ' + Math.ceil(untilShot) + ' s' : hit ? (level===2 ? 'Chmurkę wstecz!' : 'Od początku poziomu!') : 'Udało się uniknąć lasera!'
   }
 }
 let previous=performance.now()
