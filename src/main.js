@@ -111,6 +111,46 @@ const shadow = oval(scene,0x874329,0,.036,0,.45,.012,.33)
 const keys = new Set()
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
+const target = new T.Group()
+scene.add(target)
+const radius = .9
+function effect(geometry, color, opacity) {
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({
+    color, opacity, transparent:true, depthWrite:false
+  }))
+  target.add(mesh)
+  return mesh
+}
+const ring = effect(new T.RingGeometry(.76,radius,64),0xff0022,1)
+const disc = effect(new T.CircleGeometry(radius,64),0xff0022,.3)
+ring.rotation.x = disc.rotation.x = -Math.PI/2
+const column = effect(new T.CylinderGeometry(radius,radius,24,32),0xff0033,.55)
+const core = effect(new T.CylinderGeometry(.25,.25,24,24),0xfff4e0,1)
+column.position.y = core.position.y = 12
+target.visible = false
+let untilShot = 60
+let hit = false
+function updateLaser(dt) {
+  if (won) {
+    target.visible = false
+    return
+  }
+  const before = untilShot
+  untilShot -= dt
+  if (before > 3 && untilShot <= 3) {
+    target.position.set(x,.065,-s)
+    target.visible = true
+    hit = false
+  }
+  if (before > 0 && untilShot <= 0) {
+    hit = Math.hypot(x-target.position.x,s+target.position.z) <= radius
+  }
+  column.visible = core.visible = untilShot <= 0 && untilShot > -.45
+  disc.material.opacity = .35 + .15*Math.sin(untilShot*10)
+  if (untilShot <= -.45) target.visible = false
+  if (untilShot <= -1) untilShot += 60
+  return before > 0 && untilShot <= 0 && hit
+}
 function reset(i) {
   s = i ? course[i][0]+1 : 0
   x = center(course[i],s)
@@ -123,7 +163,11 @@ function reset(i) {
 window.addEventListener('keydown', e => {
   if(e.repeat) return
   keys.add(e.code)
-  if(e.code==='KeyR') reset(0)
+  if(e.code==='KeyR') {
+    reset(0)
+    untilShot = 60
+    target.visible = false
+  }
   if(e.code==='Space' && grounded && !won) {
     speed=8
     grounded=false
@@ -132,7 +176,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => keys.delete(e.code))
 window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
-function update(dt) {
+function update(dt, elapsed = dt) {
   if(won) return
   const dx = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
   const ds = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
@@ -151,7 +195,7 @@ function update(dt) {
     checkpoint=i
     won=i===4
   }
-  if(y < -5) {
+  if(updateLaser(elapsed) || y < -5) {
     reset(Math.max(0,checkpoint-1))
     return update(0)
   }
@@ -163,10 +207,14 @@ function update(dt) {
   camera.position.set(x*.85,4.6+Math.max(0,y)*.35,5.3-s)
   camera.lookAt(x*.75,.25,-s-2.2)
   info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : checkpoint ? 'Belka '+checkpoint+' / 3' : 'Do flagi!'
+  if (!won && untilShot <= 3) {
+    info.textContent = untilShot > 0 ? 'Uciekaj! Laser za ' + Math.ceil(untilShot) + ' s' : hit ? 'Druga szansa!' : 'Udało się uniknąć lasera!'
+  }
 }
 let previous=performance.now()
 renderer.setAnimationLoop(time => {
-  update(Math.max(0,Math.min(.04,(time-previous)/1000)))
+  const elapsed = Math.max(0,Math.min(.25,(time-previous)/1000))
+  update(Math.min(.04,elapsed),elapsed)
   previous=time
   renderer.render(scene,camera)
 })
