@@ -51,6 +51,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
       shape(world,new T.TorusGeometry(r,.024,6,24),0xae6038,0,h,-d).rotation.x=Math.PI/2
     }
   }
+  deck(-6,-2,0)
   deck(-2,2,0)
   plank(3.3,-.6,1)
   plank(7.6,-1.2,-1)
@@ -72,7 +73,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
   deck(42,54,-.8,6)
   const key = new T.Group()
   world.add(key)
-  key.position.set(-4.9,1.19,-26.35)
+  key.position.set(0,.79,4.8)
   const glint=oval(key,0xfffc8c,0,.81,0,.08,.08,.08)
   glint.material.emissive.set(0xffde30)
   shape(key,new T.TorusGeometry(.32,.1,8,24),gold,0,.32,0)
@@ -99,7 +100,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
   function start() {
     world.visible = true
     x=d=y=vy=time=stars=0
-    standing=surfaces[0]
+    standing=surfaces[1]
     climbing=unlocked=false
     gate.position.y=0
     key.visible=true
@@ -183,7 +184,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))
     const done=unlocked && d>=51 && !!standing
     info.textContent=(done?'Brawo! Meta!':'Nad koronami drzew')+'  ★ '+stars+'/3'
-    warning.textContent=done?'':unlocked && d<28?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
+    warning.textContent=done?'':unlocked && d<1?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
       d>19 && d<24?'Miód! Idź prosto na żółtą ścianę':
       d>40 ? (unlocked?'Brama otwarta!':'Znajdź złoty klucz!'):''
     return done
