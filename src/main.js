@@ -69,23 +69,32 @@ for(let i=0;i<225;i++) {
     spark.material.emissive.set(0xff9900)
     embers.push(spark)
   }
-  if(Math.abs(x)>5 && !(x>0 && x<9 && z>-25)) {
+  if(Math.abs(x)>5 && !(x>0 && x<18 && z>-33)) {
     const h = 2+Math.random()*11
     const rock = shape(volcano,new T.CylinderGeometry(1,2,h,6),i%2 ? 0x392239 : 0x542639,x,-6+h/2,z)
     rock.rotation.z = .15*Math.sin(i)
   }
 }
 
-const stones = [[3.5,1,1.35],[4.3,4.2,1.25],[4.3,7.5,1.25],
-  [4.3,10.8,1.25],[4.3,14.1,1.85],[3.5,17.4,1.3]]
+const stones = [[3.5,1,1.35],[6.7,1.6,1.35],[9.1,4,1.4],[10,7.3,1.3],
+  [9,10.5,1.3],[8.6,13.8,1.45],[11,16.3,1.4],[13.2,18.9,1.4],
+  [13,22.5,2.1],[10,24.7,1.35],[6.7,25.6,1.35],[3.5,26,1.4]]
+for(const [sx,d,h] of [[4.5,5,6],[4.6,8,7],[4.5,11,5],[4.4,14,7],
+  [4.6,17,5],[5,20,7],[7.8,20,6],[15.9,13,6],[16.4,16,5],[16.5,20,7]]) {
+  const pillar = shape(volcano,new T.CylinderGeometry(1.7,2.2,h+6,7),0x49243e,sx,h/2-3,-d)
+  pillar.rotation.y=d
+}
 for(const [sx,d,r] of stones) {
   shape(volcano,new T.CylinderGeometry(r,r+.6,6,12),0x43304e,sx,-3,-d)
   shape(volcano,new T.CylinderGeometry(r,r,.18,12),0xb595a5,sx,-.09,-d)
-  shape(volcano,new T.TorusGeometry(r*.83,.04,6,28),0xffbd56,sx,.02,-d).rotation.x=Math.PI/2
+  shape(volcano,new T.TorusGeometry(r*.83,.04,6,28),0x704056,sx,.02,-d).rotation.x=Math.PI/2
 }
 const loot = new T.Group()
-volcano.add(loot)
-loot.position.set(stones[4][0],0,-stones[4][1])
+const alcove = new T.Group()
+volcano.add(alcove)
+alcove.add(loot)
+alcove.visible=false
+loot.position.set(stones[8][0],0,-stones[8][1])
 const coinShape = new T.CylinderGeometry(.28,.28,.11,20)
 for(let stack=0;stack<7;stack++) {
   const a=stack*Math.PI/3
@@ -818,6 +827,7 @@ function update(dt, elapsed = dt) {
   y+=speed*dt
   const i=course.findIndex(beam => beam[3].visible && s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam))<=beam[2]/2)
   const stone=level===1 && stones.find(([sx,d,r])=>Math.hypot(x-sx,s-d)<=r)
+  alcove.visible=level===1 && x>7 && s>11
   const treeX=Math.abs(x-tree.position.x)
   const depth=s+tree.position.z
   const inTree=level===0 && treeX<=1.9 && depth>=-1.7 && depth<=3.7
