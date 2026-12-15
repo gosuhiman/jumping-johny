@@ -115,6 +115,22 @@ scene.add(sky)
 sky.visible = false
 let cloudTime = 0
 const cloudTimer = document.querySelector('#cloudTimer')
+const cloudDuration = 1.5
+const monsters = []
+function addMonster(cloud,n) {
+  const body = new T.Group()
+  cloud.add(body)
+  body.position.set(n%2 ? -.74 : .74,.39,-5*n)
+  const color = n%2 ? 0xb44aff : 0x47cf65
+  oval(body,color,0,0,0,.43,.38,.38)
+  for(const side of [-1,1]) {
+    shape(body,new T.ConeGeometry(.1,.3,8),0xffbd29,side*.25,.36,0).rotation.z = -side*.36
+    oval(body,0xffffff,side*.15,.06,.32,.13,.14,.08)
+    oval(body,0x211638,side*.15,.06,.39,.066,.08,.04)
+    oval(body,0x392659,side*.21,-.3,.09,.16,.1,.18)
+  }
+  monsters.push(body)
+}
 function makeSky() {
   const path = []
   for(let n=0;n<=9;n++) {
@@ -124,6 +140,7 @@ function makeSky() {
     const width = n===0 || n===9 ? 4 : 2.8
     cloud.position.x = n===0 || n===9 ? 0 : .65*Math.sin(n*1.35)
     path.push([d-1.6,d+1.6,width,cloud])
+    if(n>0 && n<9) addMonster(cloud,n)
     box(cloud,0xfffaff,0,-.45,-d,width,.9,3.2,.43)
     for(let k=0;k<8;k++) {
       const angle = k*Math.PI/4
@@ -153,7 +170,9 @@ function moveBeams(dt) {
   motionTime += dt
   for(let i=1;i<course.length-1;i++) {
     const position = course[i][3].position
-    const next = (.55+.045*i)*Math.sin(motionTime*1.25+i*.85)
+    const next = level===2
+      ? .78*Math.sin(motionTime*1.4+i*1.35)
+      : (.55+.045*i)*Math.sin(motionTime*1.25+i*.85)
     if(grounded && checkpoint===i) x += next-position.x
     position.x = next
   }
@@ -234,6 +253,14 @@ function updateLaser(dt) {
 const hearts = document.querySelector('#hearts')
 const warning = document.querySelector('#warning')
 let lives = 3
+let restartDelay = 0
+let heartDisplay = ''
+function showLives() {
+  const total = level===2 ? 4 : 3
+  if(heartDisplay===lives+'/'+total) return
+  heartDisplay = lives+'/'+total
+  hearts.innerHTML = '♥'.repeat(lives)+'<span style="color:black">'+'♥'.repeat(total-lives)+'</span>'
+}
 let ghostTime = 0
 const ghosts = [0x91ecff,0xd3a4ff,0xff9ecb].map(color => {
   const body = new T.Group()
@@ -265,10 +292,10 @@ function updateGhosts(dt,lastY) {
     if(!g.body.visible) continue
     const p = g.body.position
     const phase = ghostTime*1.6+g.home[0]
-    const chase = Math.hypot(p.x-x,p.z+s)<4 && y>=0 && !won
+    const chase = Math.hypot(p.x-x,p.z+s)<5 && y>=0 && !won
     const tx = chase ? x : center(g.home)+Math.sin(phase)*.85
     const tz = chase ? -s-.58 : -(g.home[0]+g.home[1])/2+Math.cos(phase)*1.8
-    const step = Math.min(1,dt*1.65/Math.max(.001,Math.hypot(tx-p.x,tz-p.z)))
+    const step = Math.min(1,dt*(chase ? 3 : 1.65)/Math.max(.001,Math.hypot(tx-p.x,tz-p.z)))
     p.x += (tx-p.x)*step
     p.z += (tz-p.z)*step
     p.y = .62+.07*Math.sin(phase*2)
@@ -280,7 +307,7 @@ function updateGhosts(dt,lastY) {
       grounded = false
       continue
     }
-    g.near = chase && distance<1.1 ? g.near+dt : 0
+    g.near = chase && distance<1.35 ? g.near+dt : 0
     longest = Math.max(longest,g.near)
   }
   if(longest>=3-1e-8) {
@@ -288,11 +315,28 @@ function updateGhosts(dt,lastY) {
     for(const g of ghosts) g.near = 0
     longest = 0
   }
-  hearts.textContent = '♥'.repeat(lives)+'♡'.repeat((level===2 ? 4 : 3)-lives)
+  showLives()
   warning.textContent = longest ? 'Wskocz na duszka! '+Math.ceil(3-longest)+' s' : ''
   return lives===0
 }
 resetGhosts()
+function updateMonsters(lastY) {
+  for(const body of monsters) {
+    if(!body.visible || !body.parent.visible) continue
+    const p = body.position
+    p.y = .39+.04*Math.sin(motionTime*6+p.z)
+    if(Math.hypot(x-body.parent.position.x-p.x,s+p.z)>.64) continue
+    if(speed<0 && lastY>.75 && y<=.75) {
+      body.visible = false
+      y = .75
+      speed = 5
+      grounded = false
+    } else if(grounded) {
+      body.visible = false
+      lives--
+    }
+  }
+}
 function reset(i) {
   cloudTime = 0
   cloudTimer.hidden = true
@@ -308,12 +352,14 @@ function reset(i) {
   keys.clear()
 }
 function startLevel(index) {
+  restartDelay = 0
   level = index
   motionTime = 0
   course = courses[level]
   meadow.visible = level === 0
   volcano.visible = level === 1
   sky.visible = level === 2
+  if(sky.visible) for(const body of monsters) body.visible = true
   scene.background.set([0x89dcff,0x69223b,0x579cf6][level])
   scene.fog.color.set([0xadeaff,0xee5340,0xffdaee][level])
   untilShot = shotInterval
@@ -325,6 +371,7 @@ window.addEventListener('keydown', e => {
   if(e.repeat) return
   keys.add(e.code)
   if(e.code==='KeyR') startLevel(0)
+  if(e.code==='KeyP') startLevel(2)
   if(e.code==='Space' && grounded && !won) {
     speed=8
     grounded=false
@@ -335,7 +382,13 @@ window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(won) return
-  if(level===1) moveBeams(dt)
+  if(restartDelay>0) {
+    restartDelay -= elapsed
+    if(restartDelay>0) return
+    startLevel(level)
+    return update(0)
+  }
+  if(level!==0) moveBeams(dt)
   const dx = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
   const ds = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
   const stride = 4.8*dt/Math.max(1,Math.hypot(dx,ds))
@@ -359,12 +412,13 @@ function update(dt, elapsed = dt) {
       won=true
     }
   }
+  if(level===2) updateMonsters(lastY)
   const onCloud = level===2 && grounded && i>0 && !won
   cloudTimer.hidden = !onCloud
   cloudTime = onCloud ? cloudTime+elapsed : 0
   if(onCloud) {
-    cloudTimer.value = Math.max(0,3-cloudTime)
-    if(cloudTime>=3-1e-8) {
+    cloudTimer.value = Math.max(0,cloudDuration-cloudTime)
+    if(cloudTime>=cloudDuration-1e-8) {
       course[i][3].visible = false
       grounded = shadow.visible = false
     }
@@ -374,12 +428,11 @@ function update(dt, elapsed = dt) {
     reset(level===2 ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
     return update(0)
   }
-  if(updateGhosts(elapsed,lastY)) {
-    if(level===2) {
-      resetGhosts()
-      reset(Math.max(0,checkpoint-1))
-    } else startLevel(level)
-    return update(0)
+  if(lives===0 || updateGhosts(elapsed,lastY)) {
+    showLives()
+    warning.textContent = 'Spróbuj jeszcze raz!'
+    restartDelay = 1
+    return
   }
   hero.position.set(x,y,-s)
   hero.rotation.y = Math.atan2(-dx,ds || (dx ? 0 : 1))
