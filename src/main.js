@@ -134,15 +134,73 @@ function makeSky() {
     box(cloud,0x459fec,0,.01,-d-1.16,1,.02,.15)
   }
   for(let n=0;n<65;n++) {
-    const x = (n%2 ? 1 : -1)*(6+Math.random()*22)
+    const x = (n%2 ? 1 : -1)*(10+Math.random()*22)
     const z = 10-Math.random()*90
     const h = Math.random()*14-11
     oval(sky,0xfceaff,x,h,z,4,1.3,2)
     oval(sky,0xffffff,x+.4,h+.65,z,2,1.6,1.6)
   }
-  box(sky,0xffcc11,0,1.55,-45,.12,3.1,.12)
-  box(sky,0xff3559,.78,2.55,-45,1.5,.9,.09)
   return path
+}
+const slide = new T.CatmullRomCurve3([
+  [0,0,-46.5],[0,-.8,-50],[5,-3,-56],[-5,-6,-65],
+  [5,-9,-74],[-4,-12,-83],[0,-15,-90],[0,-14.5,-93]
+].map(p => new T.Vector3(...p)))
+function buildSlide() {
+  const vertices = [], indices = [], colors = []
+  const rails = [[],[]]
+  for(let i=0;i<=240;i++) {
+    const t = i/240
+    const p = slide.getPointAt(t)
+    const dir = slide.getTangentAt(t)
+    const side = new T.Vector3(-dir.z,0,dir.x).normalize()
+    for(let j=0;j<=16;j++) {
+      const u = (j-8)/8
+      const v = p.clone().addScaledVector(side,1.65*u)
+      v.y += .88*u**4
+      if(j===0 || j===16) rails[j/16].push(v)
+      vertices.push(v.x,v.y,v.z)
+      const color = new T.Color(Math.abs(u)>.7 ? 0x8138eb : i%24<3 ? 0xffef99 : 0xff4c94)
+      colors.push(color.r,color.g,color.b)
+      const k = i*17+j
+      if(i && j) indices.push(k-18,k-17,k,k-18,k,k-1)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  sky.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})))
+  for(const rail of rails) {
+    shape(sky,new T.TubeGeometry(new T.CatmullRomCurve3(rail),240,.12,8),0xffcf19,0,0,0)
+  }
+  oval(sky,0xffffff,0,-25,-101,4,1,4)
+  box(sky,0xffcc11,0,-22.5,-101,.14,3,.14)
+  box(sky,0xff294c,.88,-21.55,-101,1.8,1.1,.12)
+  oval(sky,0xffcc11,0,-21,-101,.21,.21,.21)
+}
+buildSlide()
+let rideTime = null
+let entrance
+function ride(dt) {
+  rideTime += dt
+  const t = Math.min(1,rideTime/6)
+  const p = slide.getPointAt(t)
+  const dir = slide.getTangentAt(t)
+  const air = Math.min(1,Math.max(0,rideTime-6))
+  p.z -= 8*air
+  p.y += 4.5*air-11*air*air
+  if(rideTime<.5) p.lerp(entrance,1-rideTime*2)
+  hero.position.copy(p)
+  hero.rotation.set(0,Math.atan2(-dir.x,-dir.z),-.28*dir.x)
+  legs[0].rotation.x = legs[1].rotation.x = 1.15*(1-air)
+  camera.position.set(p.x*.68+air*3,p.y+4.6,p.z+6.6)
+  camera.lookAt(p.x,.2+p.y-air,p.z-1.6)
+  if(air===1) {
+    won=true
+    info.textContent='Brawo! Meta! 🏆'
+  }
 }
 const courses = [
   makeCourse(meadow,3,[0xffb95c,0xe99348]),
@@ -322,6 +380,7 @@ function reset(i) {
   keys.clear()
 }
 function startLevel(index) {
+  rideTime = null
   restartDelay = 0
   level = index
   motionTime = 0
@@ -351,6 +410,7 @@ window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(won) return
+  if(rideTime!==null) return ride(dt)
   if(restartDelay>0) {
     restartDelay -= elapsed
     if(restartDelay>0) return
@@ -378,7 +438,13 @@ function update(dt, elapsed = dt) {
         startLevel(level+1)
         return update(0)
       }
-      won=true
+      entrance = new T.Vector3(x,0,-s)
+      rideTime = 0
+      grounded = shadow.visible = target.visible = false
+      cloudTimer.hidden = true
+      warning.textContent = ''
+      info.textContent = 'Zjeżdżamy!'
+      return ride(0)
     }
   }
   const onCloud = level===2 && grounded && i>0 && !won
