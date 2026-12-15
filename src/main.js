@@ -120,15 +120,64 @@ for(const side of [-1,1]) {
   box(tree,0x884522,side*1.54,1.25,-2, .28,2.5,3.1)
   box(tree,0xc97931,side*1.14,1.2,-.44,.85,2.4,.18)
 }
-box(tree,0x82421f,0,1.23,-3.56,3.3,2.5,.25)
+const hollow = new T.Group()
+tree.add(hollow)
+hollow.visible=false
+shape(tree,new T.CylinderGeometry(2.15,2.4,8,16),0x743c21,0,-4,-4.65)
+box(tree,0xb96933,0,-.17,-5.1,3.8,.34,3)
+for(const side of [-1,1]) box(tree,0x874325,side*1.72,1.24,-5,.34,2.5,3.4)
+box(tree,0x82421f,0,1.23,-6.55,3.5,2.5,.25)
+const door = box(tree,0x82421f,0,1.23,-3.56,3.3,2.5,.25)
 box(tree,0xffcf5a,0,2.25,-.36,3.2,.3,.22)
 const roof = shape(foliage,new T.ConeGeometry(3,1.6,4),0xe84e36,0,3.22,-1.9)
 roof.rotation.y=Math.PI/4
 oval(foliage,0x37ad48,0,2.35,-3.8,2.15,1.65,1.35)
 const treeLoot = loot.clone()
-tree.add(treeLoot)
-treeLoot.position.set(0,0,-2.36)
+hollow.add(treeLoot)
+treeLoot.position.set(0,0,-5.5)
 treeLoot.scale.setScalar(.78)
+const guards = []
+function guardTreasure(pile) {
+  for(const side of [-1,1]) {
+    const body = new T.Group()
+    pile.add(body)
+    body.position.set(side*.68,.53,.85)
+    oval(body,0x3c2061,0,0,0,.49,.5,.46)
+    for(const dir of [-1,1]) {
+      oval(body,0xffdb46,dir*.17,.05,.42,.13,.12,.08)
+      oval(body,0x180b31,dir*.17,.05,.5,.055,.075,.025)
+      oval(body,0xed663e,dir*.45,-.04,.21,.17,.17,.17)
+      shape(body,new T.ConeGeometry(.14,.37,8),0xffbd30,dir*.21,.48,0)
+    }
+    guards.push({pile,body,side})
+  }
+}
+guardTreasure(loot)
+guardTreasure(treeLoot)
+let protection = 0
+const guardPosition = new T.Vector3()
+function guardHit(dt,lastY) {
+  protection=Math.max(0,protection-dt)
+  for(const {body,pile,side} of guards) {
+    if(!body.visible || !pile.visible || !pile.parent.visible) continue
+    body.position.x=side*(.57+.14*Math.sin(motionTime*3))
+    body.getWorldPosition(guardPosition)
+    if(Math.hypot(x-guardPosition.x,s+guardPosition.z)>.76) continue
+    const top=guardPosition.y*2
+    if(lastY>top && y<=top && speed<0) {
+      body.visible=false
+      speed=5
+      y=top
+      grounded=false
+      return
+    }
+    if(grounded && protection===0) {
+      lives=Math.max(0,lives-2)
+      protection=1.5
+      return
+    }
+  }
+}
 function collectTreasure(pile) {
   if(pile.visible) {
     pile.visible=false
@@ -392,7 +441,7 @@ function makePurple() {
 }
 const courses = [
   makeCourse(meadow,3,[0xffb95c,0xe99348]),
-  makeCourse(volcano,10,[0x645982,0x473d67]),
+  makeCourse(volcano,6,[0x645982,0x473d67]),
   makeSky(),
   makePurple()
 ]
@@ -651,7 +700,7 @@ function resetGhosts() {
   ghosts.forEach((g,n) => {
     g.body.visible = level===2 || (level!==3 && n<3)
     if(!g.body.visible) return
-    g.home = course[level===2 ? (n || 4) : level ? 2+n*3 : 1+n]
+    g.home = course[level===2 ? (n || 4) : level ? 2+n*2 : 1+n]
     g.body.position.set(center(g.home),.62,-(g.home[0]+g.home[1])/2)
     if(level===2 && n===0) g.body.position.x += 1.5
     g.near = 0
@@ -732,6 +781,8 @@ function startLevel(index) {
   boosted = false
   if(index===1) loot.visible=true
   if(index===0) treeLoot.visible=true
+  protection=0
+  for(const guard of guards) guard.body.visible=true
   showPoints()
   hearts.hidden = false
   nextStage.hidden = true
@@ -830,16 +881,19 @@ function update(dt, elapsed = dt) {
   alcove.visible=level===1 && x>7 && s>11
   const treeX=Math.abs(x-tree.position.x)
   const depth=s+tree.position.z
-  const inTree=level===0 && treeX<=1.9 && depth>=-1.7 && depth<=3.7
-  foliage.visible=level!==0 || treeX>2.65 || depth< -2 || depth>4
+  const inTree=level===0 && treeX<=1.9 && depth>=-1.7 && depth<=6.45
+  foliage.visible=level!==0 || treeX>2.65 || depth< -2 || depth>7
+  hollow.visible=inTree && depth>1.7
+  door.visible=!hollow.visible
   shadow.visible=i>=0 || !!stone || inTree
   shadow.position.set(x,.04,-s)
   grounded=shadow.visible && lastY>=0 && y<=0
+  if(level<=1) guardHit(elapsed,lastY)
   if(grounded) {
     y=speed=0
     checkpoint=inTree ? 2 : stone ? 0 : i
-    if(inTree && treeX<.95 && depth>1.55) collectTreasure(treeLoot)
-    if(stone && loot.visible && Math.hypot(x-loot.position.x,s+loot.position.z)<1.1) {
+    if(lives>0 && inTree && treeX<.95 && depth>4.95) collectTreasure(treeLoot)
+    if(lives>0 && stone && loot.visible && Math.hypot(x-loot.position.x,s+loot.position.z)<.65) {
       collectTreasure(loot)
     }
     if(i===course.length-1) {
@@ -910,6 +964,7 @@ function update(dt, elapsed = dt) {
     warning.textContent = 'Macki za '+Math.ceil(3-purpleTime%10)+' s!'
   }
   if(inTree && !warning.textContent) warning.textContent=treeLoot.visible?'Wejdź do pnia!':'Skarb zebrany!'
+  if(protection>0) warning.textContent='Strażnik! −2 ♥'
   const title = ['1 · Łąka · Belki','2 · Lawa · Belki','3 · Niebo · Chmurki','4 · Kraina macek'][level]
   info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : title+' '+checkpoint+' / '+(course.length-2)
   if (!won && untilShot <= 3) {
