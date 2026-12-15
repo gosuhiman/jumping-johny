@@ -113,7 +113,7 @@ function makeCourse(track,count,planks) {
 const sky = new T.Group()
 scene.add(sky)
 sky.visible = false
-let cloudTime = 0
+const recoverySeconds = 4
 const cloudTimer = document.querySelector('#cloudTimer')
 const cloudDuration = 1
 cloudTimer.max = cloudDuration
@@ -626,9 +626,11 @@ function updateGhosts(dt,lastY) {
 }
 resetGhosts()
 function reset(i) {
-  cloudTime = 0
   cloudTimer.hidden = true
-  if(level===2) for(const beam of course) beam[3].visible = true
+  if(level===2) for(const beam of course) {
+    beam[3].visible = true
+    beam[3].userData.strength = 1
+  }
   for(const g of ghosts) g.near = 0
   s = i ? course[i][0]+1 : 0
   x = center(course[i])
@@ -639,7 +641,68 @@ function reset(i) {
   won = false
   keys.clear()
 }
+const bonus = new T.Group()
+bonus.visible = false
+scene.add(bonus)
+box(bonus,0x5350bc,0,-.35,0,12,.7,3,.3)
+box(bonus,0xffbb33,0,-.29,0,12.05,.15,3.05,.07)
+const starPath = new T.Shape()
+for(let n=0;n<10;n++) {
+  const a = n*Math.PI/5
+  const r = n%2 ? .29 : .65
+  starPath[n ? 'lineTo' : 'moveTo'](Math.sin(a)*r,Math.cos(a)*r)
+}
+starPath.closePath()
+const star = shape(bonus,new T.ExtrudeGeometry(starPath,{depth:.1,bevelSize:.04,bevelThickness:.04}),0xffcc00,0,7,0)
+star.material.emissive.set(0xff9900)
+for(let n=0;n<65;n++) {
+  oval(bonus,0xfffedd,Math.random()*32-16,Math.random()*17-4,-6,.05,.05,.05)
+}
+let stars = 0
+function startBonus() {
+  purple.visible = false
+  bonus.visible = true
+  scene.background.set(0x291865)
+  hearts.hidden = true
+  hero.rotation.set(0,Math.PI,0)
+  hero.position.set(0,0,0)
+  shadow.position.set(0,.04,0)
+  camera.position.set(0,4,13)
+  camera.lookAt(0,3.5,0)
+  stars = 0
+  star.position.set(2,7,0)
+  won = false
+  grounded = false
+  updateBonus(0)
+}
+function updateBonus(dt) {
+  const direction = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
+  const limit = Math.min(5.5,camera.aspect*6)
+  hero.position.x = T.MathUtils.clamp(hero.position.x+direction*dt*7,-limit,limit)
+  shadow.position.x = hero.position.x
+  star.rotation.z += dt*2
+  star.position.y -= dt*3.4
+  const collected = star.position.y<1.9 && Math.abs(star.position.x-hero.position.x)<.9
+  if(collected) stars++
+  if(collected || star.position.y<0) star.position.set((Math.random()*2-1)*limit,7,0)
+  won = stars===5
+  star.visible = !won
+  info.textContent = won ? 'Brawo! Masz 5 gwiazdek! 🏆' : '← Łap gwiazdki →   '+stars+' / 5'
+}
+const nextStage = document.querySelector('#nextStage')
+function chooseStage(yes) {
+  if(nextStage.hidden) return
+  nextStage.hidden = true
+  keys.clear()
+  if(yes) startBonus()
+  else info.textContent = 'Brawo! Koniec gry 🏆'
+}
+document.querySelector('#yes').onclick = () => chooseStage(true)
+document.querySelector('#no').onclick = () => chooseStage(false)
 function startLevel(index) {
+  bonus.visible = false
+  hearts.hidden = false
+  nextStage.hidden = true
   yaw = 0
   rideTime = null
   restartDelay = 0
@@ -673,6 +736,10 @@ document.querySelector('#skyShortcut').hidden = !localPreview
 window.addEventListener('keydown', e => {
   if(e.repeat) return
   enableAudio()
+  if(!nextStage.hidden && (e.code==='KeyA'||e.code==='KeyT')) {
+    chooseStage(e.code==='KeyA')
+    return
+  }
   keys.add(e.code)
   if(e.code==='KeyR') startLevel(0)
   if(localPreview && e.code==='KeyP') startLevel(2)
@@ -687,6 +754,7 @@ window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(won) return
+  if(bonus.visible) return updateBonus(dt)
   if(caught) {
     purpleTime += elapsed
     if(purpleTime%10>=3.7) startLevel(2)
@@ -720,6 +788,8 @@ function update(dt, elapsed = dt) {
     if(i===course.length-1) {
       if(level===3) {
         won=true
+        keys.clear()
+        nextStage.hidden = false
         target.visible = strikeZone.visible = false
       } else if(level<2) {
         startLevel(level+1)
@@ -738,18 +808,20 @@ function update(dt, elapsed = dt) {
   }
   const onCloud = level===2 && grounded && i>0 && !won
   cloudTimer.hidden = !onCloud
-  cloudTime = onCloud ? cloudTime+elapsed : 0
   if(level===2) course.forEach((beam,n)=>{
-    const bar = beam[3].userData.bar
+    const data = beam[3].userData
+    const bar = data.bar
     if(!bar) return
-    const left = onCloud && n===i ? Math.max(0,1-cloudTime/cloudDuration) : 1
+    const change = onCloud && n===i ? -elapsed/cloudDuration : elapsed/recoverySeconds
+    const left = data.strength = T.MathUtils.clamp(data.strength+change,0,1)
+    if(left===1) beam[3].visible = true
     bar.scale.x = left
     bar.position.x = (left-1)*1.05
     bar.material.color.set(left<.33 ? 0xff2444 : left<.66 ? 0xffbc22 : 0x21df85)
   })
   if(onCloud) {
-    cloudTimer.value = Math.max(0,cloudDuration-cloudTime)
-    if(cloudTime>=cloudDuration-1e-8) {
+    cloudTimer.value = course[i][3].userData.strength*cloudDuration
+    if(cloudTimer.value<=1e-8) {
       course[i][3].visible = false
       grounded = shadow.visible = false
     }
