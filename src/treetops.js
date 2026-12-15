@@ -15,8 +15,9 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
   }
   star.closePath()
   const geometry = new T.ExtrudeGeometry(star,{depth:.08,bevelSize:.04,bevelThickness:.04})
-  function deck(a,b,h,width=4) {
+  function deck(a,b,h,width=4,offset=0) {
     const platform = new T.Group()
+    platform.position.x=offset
     world.add(platform)
     const mid = (a+b)/2
     box(platform,0x874125,0,h-.3,-mid,width,.54,b-a,.08)
@@ -60,13 +61,20 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
   box(world,gold,0,-.7,-23.97,1.7,2.25,.12,.05)
   for(let n=-2;n<=2;n++) oval(world,0xff9200,n*.34,-.9,-23.88,.16,.55+.25*Math.cos(n*4),.09)
   deck(24,28,.4)
+  deck(25,27,.4,3.8,-3.9)
+  for(const [x,z,r] of [[-3.6,-25.1,.55],[-4.5,-25.2,.83],[-5.4,-25.3,.68],[-5.6,-26.6,.59]]) {
+    oval(world,0x268853,x,.85,z,r,r,r*.75)
+    oval(world,0x60be56,x+.1,1.15,z,r*.78,r*.78,r*.6)
+  }
   plank(29.3,-.2,1)
   stump(35.1,-.8)
   rope(36.6,42,-.8)
   deck(42,54,-.8,6)
   const key = new T.Group()
   world.add(key)
-  key.position.set(1.65,.18,-44)
+  key.position.set(-4.9,1.19,-26.35)
+  const glint=oval(key,0xfffc8c,0,.81,0,.08,.08,.08)
+  glint.material.emissive.set(0xffde30)
   shape(key,new T.TorusGeometry(.32,.1,8,24),gold,0,.32,0)
   box(key,gold,0,-.24,0,.15,.65,.16)
   box(key,gold,.12,-.49,0,.36,.15,.16)
@@ -158,7 +166,8 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
       }
     }
     key.rotation.y=time*2
-    if(!unlocked && Math.hypot(x-1.65,d-44)<1) {
+    glint.scale.setScalar(.07+.05*Math.sin(time*5))
+    if(!unlocked && standing && Math.hypot(x-key.position.x,d+key.position.z)<1) {
       unlocked=true
       key.visible=false
     }
@@ -174,7 +183,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))
     const done=unlocked && d>=51 && !!standing
     info.textContent=(done?'Brawo! Meta!':'Nad koronami drzew')+'  ★ '+stars+'/3'
-    warning.textContent=done?'':standing?.rope?'Trzymaj równowagę!':
+    warning.textContent=done?'':unlocked && d<28?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
       d>19 && d<24?'Miód! Idź prosto na żółtą ścianę':
       d>40 ? (unlocked?'Brama otwarta!':'Znajdź złoty klucz!'):''
     return done
