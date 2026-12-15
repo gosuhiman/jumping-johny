@@ -98,6 +98,35 @@ const bigCoin = shape(loot,coinShape,0xffdb16,0,1.52,0)
 bigCoin.scale.setScalar(1.75)
 bigCoin.rotation.x=Math.PI/2
 bigCoin.material.emissive.set(0xbb6000)
+const tree = new T.Group()
+meadow.add(tree)
+tree.position.set(-3.55,0,-13.2)
+shape(tree,new T.CylinderGeometry(1.8,2,8,14),0x884325,0,-4,-1)
+box(tree,0xd78b43,0,-.17,-1,3.8,.34,5.4,.08)
+const foliage = new T.Group()
+tree.add(foliage)
+for(const side of [-1,1]) {
+  oval(foliage,0x269449,side*1.35,.76,-1,1.05,1.42,1.85)
+  oval(foliage,0x64c848,side*.95,.36,.83,1.14,1.05,.96)
+  box(tree,0x884522,side*1.54,1.25,-2, .28,2.5,3.1)
+  box(tree,0xc97931,side*1.14,1.2,-.44,.85,2.4,.18)
+}
+box(tree,0x82421f,0,1.23,-3.56,3.3,2.5,.25)
+box(tree,0xffcf5a,0,2.25,-.36,3.2,.3,.22)
+const roof = shape(foliage,new T.ConeGeometry(3,1.6,4),0xe84e36,0,3.22,-1.9)
+roof.rotation.y=Math.PI/4
+oval(foliage,0x37ad48,0,2.35,-3.8,2.15,1.65,1.35)
+const treeLoot = loot.clone()
+tree.add(treeLoot)
+treeLoot.position.set(0,0,-2.36)
+treeLoot.scale.setScalar(.78)
+function collectTreasure(pile) {
+  if(pile.visible) {
+    pile.visible=false
+    points+=5
+    showPoints()
+  }
+}
 const treasure = document.querySelector('#treasure')
 let points = 0
 let boosted = false
@@ -693,6 +722,7 @@ function startLevel(index) {
   treetops.world.visible = false
   boosted = false
   if(index===1) loot.visible=true
+  if(index===0) treeLoot.visible=true
   showPoints()
   hearts.hidden = false
   nextStage.hidden = true
@@ -788,16 +818,19 @@ function update(dt, elapsed = dt) {
   y+=speed*dt
   const i=course.findIndex(beam => beam[3].visible && s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam))<=beam[2]/2)
   const stone=level===1 && stones.find(([sx,d,r])=>Math.hypot(x-sx,s-d)<=r)
-  shadow.visible=i>=0 || !!stone
+  const treeX=Math.abs(x-tree.position.x)
+  const depth=s+tree.position.z
+  const inTree=level===0 && treeX<=1.9 && depth>=-1.7 && depth<=3.7
+  foliage.visible=level!==0 || treeX>2.65 || depth< -2 || depth>4
+  shadow.visible=i>=0 || !!stone || inTree
   shadow.position.set(x,.04,-s)
   grounded=shadow.visible && lastY>=0 && y<=0
   if(grounded) {
     y=speed=0
-    checkpoint=stone ? 0 : i
+    checkpoint=inTree ? 2 : stone ? 0 : i
+    if(inTree && treeX<.95 && depth>1.55) collectTreasure(treeLoot)
     if(stone && loot.visible && Math.hypot(x-loot.position.x,s+loot.position.z)<1.1) {
-      loot.visible=false
-      points+=5
-      showPoints()
+      collectTreasure(loot)
     }
     if(i===course.length-1) {
       if(level===3) {
@@ -858,7 +891,7 @@ function update(dt, elapsed = dt) {
   }
   hero.position.set(x,y,-s)
   hero.rotation.y = dx || ds ? Math.atan2(-dx,ds) : yaw
-  hero.rotation.z = grounded && !stone ? -(x-center(course[i]))*.25 : 0
+  hero.rotation.z = grounded && i>=0 ? -(x-center(course[i]))*.25 : 0
   legs[0].rotation.x=grounded ? Math.sin((s+x)*3)*.52 : .65
   legs[1].rotation.x=-legs[0].rotation.x
   camera.position.set(x+5.3*Math.sin(yaw),4.6+Math.max(0,y)*.35,5.3*Math.cos(yaw)-s)
@@ -866,6 +899,7 @@ function update(dt, elapsed = dt) {
   if(level===3 && strikeZone.visible && purpleTime%10<3) {
     warning.textContent = 'Macki za '+Math.ceil(3-purpleTime%10)+' s!'
   }
+  if(inTree && !warning.textContent) warning.textContent=treeLoot.visible?'Wejdź do pnia!':'Skarb zebrany!'
   const title = ['1 · Łąka · Belki','2 · Lawa · Belki','3 · Niebo · Chmurki','4 · Kraina macek'][level]
   info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : title+' '+checkpoint+' / '+(course.length-2)
   if (!won && untilShot <= 3) {
