@@ -128,7 +128,8 @@ const column = effect(new T.CylinderGeometry(radius,radius,24,32),0xff0033,.55)
 const core = effect(new T.CylinderGeometry(.25,.25,24,24),0xfff4e0,1)
 column.position.y = core.position.y = 12
 target.visible = false
-let untilShot = 60
+const shotInterval = 20
+let untilShot = shotInterval
 let hit = false
 function updateLaser(dt) {
   if (won) {
@@ -148,7 +149,7 @@ function updateLaser(dt) {
   column.visible = core.visible = untilShot <= 0 && untilShot > -.45
   disc.material.opacity = .35 + .15*Math.sin(untilShot*10)
   if (untilShot <= -.45) target.visible = false
-  if (untilShot <= -1) untilShot += 60
+  if (untilShot <= -1) untilShot += shotInterval
   return before > 0 && untilShot <= 0 && hit
 }
 function reset(i) {
@@ -165,7 +166,7 @@ window.addEventListener('keydown', e => {
   keys.add(e.code)
   if(e.code==='KeyR') {
     reset(0)
-    untilShot = 60
+    untilShot = shotInterval
     target.visible = false
   }
   if(e.code==='Space' && grounded && !won) {
