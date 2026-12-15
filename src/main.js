@@ -55,8 +55,8 @@ for(let i=0;i<130;i++) {
 
 // Odległość wzdłuż trasy rośnie w kierunku -Z.
 const course = [
-  [-2,2,4,0,0], [3.4,9,2,0,1.3], [10.4,16,1.9,1.3,-1.2],
-  [17.4,23,1.8,-1.2,0], [24.4,29,5,0,0]
+  [-2,2,4,0,0], [3.4,9,2,0,0], [10.4,16,1.9,0,0],
+  [17.4,23,1.8,0,0], [24.4,29,5,0,0]
 ]
 function center([a,b,,from,to],s) {
   return T.MathUtils.lerp(from,to,(1-Math.cos(Math.PI*(s-a)/(b-a)))/2)
