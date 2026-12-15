@@ -292,8 +292,7 @@ function makePurple() {
     if(i%2===0) continue
     const beast = new T.Group()
     pad.add(beast)
-    beast.userData.damage = i%4===1 ? 1 : .5
-    if(beast.userData.damage===.5) beast.scale.setScalar(.78)
+    if(i%4===3) beast.scale.setScalar(.78)
     beast.userData.home = new T.Vector3(i%4===1 ? -.74 : .74,.46,-d)
     beast.position.copy(beast.userData.home)
     oval(beast,0x8422d9,0,0,0,.49,.46,.43)
@@ -533,7 +532,7 @@ function updatePurple(dt,lastY) {
       grounded = false
     } else if(grounded) {
       beast.visible = false
-      lives = Math.max(0,lives-beast.userData.damage)
+      lives = Math.max(0,lives-.5)
     }
   }
   if(Math.floor(before/10)!==Math.floor(purpleTime/10)) {
