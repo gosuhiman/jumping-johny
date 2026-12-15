@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { makeTreetops } from './treetops.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -640,66 +641,26 @@ function reset(i) {
   won = false
   keys.clear()
 }
-const bonus = new T.Group()
-bonus.visible = false
-scene.add(bonus)
-box(bonus,0x5350bc,0,-.35,0,12,.7,3,.3)
-box(bonus,0xffbb33,0,-.29,0,12.05,.15,3.05,.07)
-const starPath = new T.Shape()
-for(let n=0;n<10;n++) {
-  const a = n*Math.PI/5
-  const r = n%2 ? .29 : .65
-  starPath[n ? 'lineTo' : 'moveTo'](Math.sin(a)*r,Math.cos(a)*r)
-}
-starPath.closePath()
-const star = shape(bonus,new T.ExtrudeGeometry(starPath,{depth:.1,bevelSize:.04,bevelThickness:.04}),0xffcc00,0,7,0)
-star.material.emissive.set(0xff9900)
-for(let n=0;n<65;n++) {
-  oval(bonus,0xfffedd,Math.random()*32-16,Math.random()*17-4,-6,.05,.05,.05)
-}
-let stars = 0
-function startBonus() {
-  purple.visible = false
-  bonus.visible = true
-  scene.background.set(0x291865)
-  hearts.hidden = true
-  hero.rotation.set(0,Math.PI,0)
-  hero.position.set(0,0,0)
-  shadow.position.set(0,.04,0)
-  camera.position.set(0,4,13)
-  camera.lookAt(0,3.5,0)
-  stars = 0
-  star.position.set(2,7,0)
-  won = false
-  grounded = false
-  updateBonus(0)
-}
-function updateBonus(dt) {
-  const direction = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
-  const limit = Math.min(5.5,camera.aspect*6)
-  hero.position.x = T.MathUtils.clamp(hero.position.x+direction*dt*7,-limit,limit)
-  shadow.position.x = hero.position.x
-  star.rotation.z += dt*2
-  star.position.y -= dt*3.4
-  const collected = star.position.y<1.9 && Math.abs(star.position.x-hero.position.x)<.9
-  if(collected) stars++
-  if(collected || star.position.y<0) star.position.set((Math.random()*2-1)*limit,7,0)
-  won = stars===5
-  star.visible = !won
-  info.textContent = won ? 'Brawo! Masz 5 gwiazdek! 🏆' : '← Łap gwiazdki →   '+stars+' / 5'
+const treetops = makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,warning})
+function startTreetops() {
+  startLevel(3)
+  purple.visible=false
+  hearts.hidden=true
+  warning.textContent=''
+  treetops.start()
 }
 const nextStage = document.querySelector('#nextStage')
 function chooseStage(yes) {
   if(nextStage.hidden) return
   nextStage.hidden = true
   keys.clear()
-  if(yes) startBonus()
+  if(yes) startTreetops()
   else info.textContent = 'Brawo! Koniec gry 🏆'
 }
 document.querySelector('#yes').onclick = () => chooseStage(true)
 document.querySelector('#no').onclick = () => chooseStage(false)
 function startLevel(index) {
-  bonus.visible = false
+  treetops.world.visible = false
   hearts.hidden = false
   nextStage.hidden = true
   yaw = 0
@@ -726,6 +687,7 @@ function startLevel(index) {
   reset(0)
 }
 let yaw = 0
+let wDown = null
 window.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('mousemove',e=>{
   if((e.buttons & 2) && rideTime===null && !won) yaw -= e.movementX*.006
@@ -740,20 +702,27 @@ window.addEventListener('keydown', e => {
     return
   }
   keys.add(e.code)
+  if(localPreview && e.code==='KeyW' && !treetops.world.visible) wDown=performance.now()
   if(e.code==='KeyR') startLevel(0)
   if(localPreview && e.code==='KeyP') startLevel(2)
   if(localPreview && e.code==='KeyY') startLevel(3)
-  if(e.code==='Space' && grounded && !won) {
+  if(e.code==='Space' && treetops.world.visible) treetops.jump()
+  else if(e.code==='Space' && grounded && !won) {
     speed=8
     grounded=false
   }
 })
-window.addEventListener('keyup', e => keys.delete(e.code))
-window.addEventListener('blur', () => keys.clear())
+window.addEventListener('keyup', e => {
+  keys.delete(e.code)
+  if(e.code==='KeyW' && wDown!==null) {
+    if(performance.now()-wDown<200) startTreetops()
+    wDown=null
+  }
+})
+window.addEventListener('blur', () => { keys.clear(); wDown=null })
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(won) return
-  if(bonus.visible) return updateBonus(dt)
   if(caught) {
     purpleTime += elapsed
     if(purpleTime%10>=3.7) startLevel(2)
@@ -766,11 +735,15 @@ function update(dt, elapsed = dt) {
     startLevel(level)
     return update(0)
   }
-  if(level!==0) moveBeams(dt)
+  if(level!==0 && !treetops.world.visible) moveBeams(dt)
   const right = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
   const forward = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
   const dx = right*Math.cos(yaw)-forward*Math.sin(yaw)
   const ds = forward*Math.cos(yaw)+right*Math.sin(yaw)
+  if(treetops.world.visible) {
+    won=treetops.update(dt,dx,ds,yaw)
+    return
+  }
   const stride = 4.8*dt/Math.max(1,Math.hypot(dx,ds))
   x+=dx*stride
   s+=ds*stride
@@ -869,4 +842,5 @@ renderer.setAnimationLoop(time => {
   }
   previous=time
   renderer.render(scene,camera)
+  document.querySelector('#loading')?.remove()
 })
