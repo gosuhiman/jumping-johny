@@ -1,9 +1,44 @@
 import * as T from 'three'
 
-export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,warning}) {
+export function makeTreetops(context) {
+  const world = new T.Group()
+  context.scene.add(world)
+  world.visible = false
+  const sides = [false,true].map(back=>makeSide(context,world,back))
+  let side = 0
+  let flip = 0
+  function start() {
+    world.visible = true
+    flip = side = 0
+    sides[1].world.visible = false
+    sides[0].start()
+  }
+  function update(dt,dx,ds,yaw) {
+    if(flip>0) {
+      flip = Math.min(1,flip+dt/1.4)
+      if(flip>=.5 && !side) {
+        sides[0].world.visible=false
+        side=1
+        sides[1].start()
+      }
+      sides[side].update(0,0,0,yaw)
+      context.camera.rotateZ(Math.PI*(T.MathUtils.smoothstep(flip,0,1)-side))
+      context.warning.textContent='Miodowy obrót!'
+      if(flip===1) flip=0
+      return false
+    }
+    if(!sides[side].update(dt,dx,ds,yaw)) return false
+    if(side===1) return true
+    flip=.001
+    return false
+  }
+  return {world,start,update,jump(){ if(!flip) sides[side].jump() }}
+}
+
+function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},parent,back) {
   const world = new T.Group()
   world.visible = false
-  scene.add(world)
+  parent.add(world)
   const surfaces = []
   const boards = []
   const gold = 0xffc526
@@ -32,7 +67,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     const token = shape(platform,geometry,gold,0,h+.95,-a-1.5)
     token.material.emissive.set(0xff8000)
     boards.push({platform,token,side,h,d:a+1.5})
-    const housing = box(world,0x804830,side*4,h-2,-a-1.5,1.6,4,3.6,.12)
+    const housing = box(world,0x804830,side*4,h-1.98,-a-1.5,1.6,4,3.6,.12)
     surfaces.unshift({a:a-.3,b:a+3.3,h,width:1.6,platform:housing})
     box(world,0x39263b,side*3.18,h-.42,-a-1.5,.1,.76,3.2)
   }
@@ -54,10 +89,18 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
   }
   deck(-6,-2,0)
   const startDeck = deck(-2,2,0)
-  plank(3.3,-.6,1)
-  plank(7.6,-1.2,-1)
-  stump(13.4,-1.8)
-  rope(14.9,20,-1.8)
+  if(back) {
+    stump(4.8,-.6)
+    rope(6.3,10.6,-.6)
+    plank(10.6,-1.2,-1)
+    plank(15,-1.8,1)
+    rope(18,20,-1.8)
+  } else {
+    plank(3.3,-.6,1)
+    plank(7.6,-1.2,-1)
+    stump(13.4,-1.8)
+    rope(14.9,20,-1.8)
+  }
   deck(20,24,-1.8)
   box(world,0x8c4c32,0,-1,-24.6,4,3,1.2)
   box(world,gold,0,-.7,-23.97,1.7,2.25,.12,.05)
@@ -68,8 +111,13 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     oval(world,0x268853,x,.85,z,r,r,r*.75)
     oval(world,0x60be56,x+.1,1.15,z,r*.78,r*.78,r*.6)
   }
-  plank(29.3,-.2,1)
-  stump(35.1,-.8)
+  if(back) {
+    stump(30.8,-.2)
+    plank(33.6,-.8,-1)
+  } else {
+    plank(29.3,-.2,1)
+    stump(35.1,-.8)
+  }
   rope(36.6,42,-.8)
   deck(42,54,-.8,6)
   const key = new T.Group()
@@ -82,11 +130,17 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
   box(key,gold,.12,-.49,0,.36,.15,.16)
   const gate = new T.Group()
   world.add(gate)
-  for(const side of [-1,1]) box(world,0x753a26,side*2.85,1,-49,.42,4,1)
+  gate.visible=!back
+  if(!back) for(const side of [-1,1]) box(world,0x753a26,side*2.85,1,-49,.42,4,1)
   for(let n=-5;n<=5;n++) box(gate,0x2a4664,n*.49,.97,-49,.24,3.54,.35,.08)
   box(gate,gold,0,1,-49,5.6,.25,.44)
-  box(world,0xffffff,0,.7,-52,.1,3,.1)
-  box(world,0xf13950,.7,1.8,-52,1.4,.85,.1)
+  if(back) {
+    box(world,0xffffff,0,.7,-52,.1,3,.1)
+    box(world,0xf13950,.7,1.8,-52,1.4,.85,.1)
+  } else {
+    oval(world,gold,0,-.8,-52,2.1,.18,1.55)
+    for(let i=0;i<8;i++) oval(world,0xff9200,1.8*Math.cos(i),-.72,-52+1.25*Math.sin(i),.32,.1,.32)
+  }
   box(world,0x80cc56,0,-34,-26,150,1,160)
   for(let n=0;n<90;n++) {
     const x = (n%2?1:-1)*(7+Math.random()*25)
@@ -102,12 +156,13 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     world.visible = true
     x=d=y=vy=time=stars=0
     standing=surfaces.find(p=>p.platform===startDeck)
-    climbing=unlocked=false
+    climbing=false
+    unlocked=back
     gate.position.y=0
-    key.visible=true
+    key.visible=!back
     for(const board of boards) board.token.visible=true
-    scene.background.set(0x82dbff)
-    scene.fog.color.set(0xc5efff)
+    scene.background.set(back ? 0xffb594 : 0x82dbff)
+    scene.fog.color.set(back ? 0xffdfbc : 0xc5efff)
   }
   function jump() {
     if(standing && !climbing) {
@@ -119,7 +174,8 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     time+=dt
     for(const [n,b] of boards.entries()) {
       const pos=b.platform.position
-      const next=b.side*3.65*T.MathUtils.smoothstep(Math.sin(time*1.65+2.6-n*1.5),.15,.96)
+      const phase = time*1.65+2.6-n*1.5+(back?3.5:0)
+      const next=b.side*3.65*T.MathUtils.smoothstep(Math.sin(phase),.15,.96)
       if(standing?.platform===b.platform) x+=next-pos.x
       pos.x=next
       b.token.rotation.y=time*2
@@ -183,11 +239,11 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     const h=y-Math.max(0,vy*(8-vy)/22)*.3
     camera.position.set(x+5.4*Math.sin(yaw),h+5.1,5.4*Math.cos(yaw)-d)
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))
-    const done=unlocked && d>=51 && !!standing
-    info.textContent=(done?'Brawo! Meta!':'Nad koronami drzew')+'  ★ '+stars+'/3'
-    warning.textContent=done?'':unlocked && d<1?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
+    const done=unlocked && !!standing && (back ? d>=51 : Math.hypot(x/2.1,(d-52)/1.55)<=1)
+    info.textContent=(done && back?'Brawo! Meta!':back?'Druga strona':'Nad koronami drzew')+'  ★ '+stars+'/3'
+    warning.textContent=done?'':!back && unlocked && d<1?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
       d>19 && d<24?'Miód! Idź prosto na żółtą ścianę':
-      d>40 ? (unlocked?'Brama otwarta!':'Znajdź złoty klucz!'):''
+      d>40 ? (back?'Do flagi!':unlocked?'Wejdź na miód za bramą!':'Znajdź złoty klucz!'):''
     return done
   }
   return {world,start,jump,update}
