@@ -395,11 +395,13 @@ function startLevel(index) {
   resetGhosts()
   reset(0)
 }
+const localPreview = import.meta.env.DEV && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)
+document.querySelector('#skyShortcut').hidden = !localPreview
 window.addEventListener('keydown', e => {
   if(e.repeat) return
   keys.add(e.code)
   if(e.code==='KeyR') startLevel(0)
-  if(e.code==='KeyP') startLevel(2)
+  if(localPreview && e.code==='KeyP') startLevel(2)
   if(e.code==='Space' && grounded && !won) {
     speed=8
     grounded=false
