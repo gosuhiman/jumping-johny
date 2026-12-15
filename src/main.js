@@ -142,10 +142,15 @@ function makeSky() {
   }
   return path
 }
-const slide = new T.CatmullRomCurve3([
-  [0,0,-46.5],[0,-.8,-50],[5,-3,-56],[-5,-6,-65],
-  [5,-9,-74],[-4,-12,-83],[0,-15,-90],[0,-14.5,-93]
-].map(p => new T.Vector3(...p)))
+const slidePoints = [new T.Vector3(0,0,-46.5),new T.Vector3(0,-1,-50)]
+for(let i=0;i<=96;i++) {
+  const angle = i*Math.PI/24
+  slidePoints.push(new T.Vector3(5*(1-Math.cos(angle)),-4-i*.5,-55-5*Math.sin(angle)))
+}
+slidePoints.push(new T.Vector3(0,-55,-60),new T.Vector3(0,-54.5,-64))
+const slide = new T.CatmullRomCurve3(slidePoints)
+slide.arcLengthDivisions = 960
+const slideDuration = 4.2
 function buildSlide() {
   const vertices = [], indices = [], colors = []
   const rails = [[],[]]
@@ -160,7 +165,9 @@ function buildSlide() {
       v.y += .88*u**4
       if(j===0 || j===16) rails[j/16].push(v)
       vertices.push(v.x,v.y,v.z)
-      const color = new T.Color(Math.abs(u)>.7 ? 0x8138eb : i%24<3 ? 0xffef99 : 0xff4c94)
+      const chevron = (i+Math.abs(j-8)*.6)%24<3
+      const stripe = i%24>=12 && i%24<=13
+      const color = new T.Color(chevron || stripe ? 0x071c62 : Math.abs(u)>.7 ? 0x1264e9 : 0x17bcff)
       colors.push(color.r,color.g,color.b)
       const k = i*17+j
       if(i && j) indices.push(k-18,k-17,k,k-18,k,k-1)
@@ -173,30 +180,34 @@ function buildSlide() {
   geo.computeVertexNormals()
   sky.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})))
   for(const rail of rails) {
-    shape(sky,new T.TubeGeometry(new T.CatmullRomCurve3(rail),240,.12,8),0xffcf19,0,0,0)
+    shape(sky,new T.TubeGeometry(new T.CatmullRomCurve3(rail),240,.12,8),0x102e8b,0,0,0)
   }
-  oval(sky,0xffffff,0,-25,-101,4,1,4)
-  box(sky,0xffcc11,0,-22.5,-101,.14,3,.14)
-  box(sky,0xff294c,.88,-21.55,-101,1.8,1.1,.12)
-  oval(sky,0xffcc11,0,-21,-101,.21,.21,.21)
+  oval(sky,0xffffff,0,-65,-76,4,1,4)
+  box(sky,0xffcc11,0,-62.5,-76,.14,3,.14)
+  box(sky,0xff294c,.88,-61.55,-76,1.8,1.1,.12)
+  oval(sky,0xffcc11,0,-61,-76,.21,.21,.21)
 }
 buildSlide()
 let rideTime = null
 let entrance
 function ride(dt) {
   rideTime += dt
-  const t = Math.min(1,rideTime/6)
+  const progress = Math.min(1,rideTime/slideDuration)
+  const t = progress*(.65+.35*progress)
   const p = slide.getPointAt(t)
   const dir = slide.getTangentAt(t)
-  const air = Math.min(1,Math.max(0,rideTime-6))
-  p.z -= 8*air
+  const air = Math.min(1,Math.max(0,rideTime-slideDuration))
+  p.z -= 12*air
   p.y += 4.5*air-11*air*air
   if(rideTime<.5) p.lerp(entrance,1-rideTime*2)
   hero.position.copy(p)
   hero.rotation.set(0,Math.atan2(-dir.x,-dir.z),-.28*dir.x)
   legs[0].rotation.x = legs[1].rotation.x = 1.15*(1-air)
-  camera.position.set(p.x*.68+air*3,p.y+4.6,p.z+6.6)
-  camera.lookAt(p.x,.2+p.y-air,p.z-1.6)
+  const forward = new T.Vector3(dir.x,0,dir.z).normalize()
+  camera.position.copy(p).addScaledVector(forward,-5.5)
+  camera.position.x += air*3
+  camera.position.y += 5.2+Math.max(0,-dir.y)*3
+  camera.lookAt(p.clone().addScaledVector(forward,1.4))
   if(air===1) {
     won=true
     info.textContent='Brawo! Meta! 🏆'
