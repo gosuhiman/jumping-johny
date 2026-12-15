@@ -59,9 +59,9 @@ for(let i=0;i<130;i++) {
 const lava = box(volcano,0xff4810,0,-6.5,-25,160,1,160)
 lava.material.emissive.set(0xff4200)
 const embers = []
-for(let i=0;i<150;i++) {
+for(let i=0;i<225;i++) {
   const x = Math.random()*44-22
-  const z = 8-Math.random()*75
+  const z = 8-Math.random()*110
   oval(volcano,i%2 ? 0xffac00 : 0xffe750,x,-6,z,1.4,.09,.38)
   if (i<65) {
     const spark = oval(volcano,0xffdd52,x*.5,-5,z,.06,.12,.06)
@@ -75,33 +75,35 @@ for(let i=0;i<150;i++) {
   }
 }
 
-function center([a,b,,from,to],s) {
-  return T.MathUtils.lerp(from,to,(1-Math.cos(Math.PI*(s-a)/(b-a)))/2)
+function center(beam) {
+  return beam[3].position.x
 }
 function makeCourse(track,count,planks) {
   const finish = 6+7*count
-  const course = [[-2,2,4,0,0]]
+  const course = [[-2,2,4]]
   for(let n=0;n<count;n++) {
-    course.push([3.4+7*n,9+7*n,2-.1*n,0,0])
+    course.push([3.4+7*n,9+7*n,Math.max(1.5,2-.1*n)])
   }
-  course.push([finish-2.6,finish+2,5,0,0])
-  course.forEach((beam,i) => {
+  course.push([finish-2.6,finish+2,5])
+  course.forEach(beam => {
+    const platform = new T.Group()
+    track.add(platform)
+    beam.push(platform)
     const [a,b,w] = beam
     const count = 12
     const length = (b-a)/count
     for(let n=0;n<count;n++) {
       const s = a+(n+.5)*length
-      const x = center(beam,s)
-      box(track,planks[n%2],x,-.22,-s,w,.44,length+.001,.035)
+      box(platform,planks[n%2],0,-.22,-s,w,.44,length+.001,.035)
       for(const side of [-1,1]) {
-        box(track,0xffdb86,x+side*(w/2-.09),.005,-s,.12,.012,length)
+        box(platform,0xffdb86,side*(w/2-.09),.005,-s,.12,.012,length)
       }
     }
     for(const s of [a+.4,b-.4]) {
-      box(track,0x985032,center(beam,s),-4.25,-s,.6,7.8,.6)
-      box(track,0x864432,center(beam,s),-.55,-s,w,.24,.48)
+      box(platform,0x985032,0,-4.25,-s,.6,7.8,.6)
+      box(platform,0x864432,0,-.55,-s,w,.24,.48)
     }
-    box(track,0x12bdbc,beam[4],.01,-b+.25,w,.03,.35)
+    box(platform,0x12bdbc,0,.01,-b+.25,w,.03,.35)
   })
   box(track,0xfff3dd,0,1.55,-finish,.12,3.1,.12)
   box(track,0xff3559,.78,2.55,-finish,1.5,.9,.09)
@@ -110,8 +112,18 @@ function makeCourse(track,count,planks) {
 }
 const courses = [
   makeCourse(meadow,3,[0xffb95c,0xe99348]),
-  makeCourse(volcano,6,[0x645982,0x473d67])
+  makeCourse(volcano,10,[0x645982,0x473d67])
 ]
+let motionTime = 0
+function moveBeams(dt) {
+  motionTime += dt
+  for(let i=1;i<course.length-1;i++) {
+    const position = course[i][3].position
+    const next = (.55+.045*i)*Math.sin(motionTime*1.25+i*.85)
+    if(grounded && checkpoint===i) x += next-position.x
+    position.x = next
+  }
+}
 let level = 0
 let course = courses[level]
 volcano.visible = false
@@ -187,15 +199,17 @@ function updateLaser(dt) {
 }
 function reset(i) {
   s = i ? course[i][0]+1 : 0
-  x = center(course[i],s)
-  y = speed = 0
-  grounded = true
+  x = center(course[i])
+  y = level===1 && i===0 ? 6 : 0
+  speed = 0
+  grounded = y===0
   checkpoint = i
   won = false
   keys.clear()
 }
 function startLevel(index) {
   level = index
+  motionTime = 0
   course = courses[level]
   meadow.visible = level === 0
   volcano.visible = level === 1
@@ -219,6 +233,7 @@ window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(won) return
+  if(level===1) moveBeams(dt)
   const dx = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
   const ds = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
   const stride = 4.8*dt/Math.max(1,Math.hypot(dx,ds))
@@ -227,7 +242,7 @@ function update(dt, elapsed = dt) {
   speed-=22*dt
   const lastY=y
   y+=speed*dt
-  const i=course.findIndex(beam => s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam,s))<=beam[2]/2)
+  const i=course.findIndex(beam => s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam))<=beam[2]/2)
   shadow.visible=i>=0
   shadow.position.set(x,.04,-s)
   grounded=i>=0 && lastY>=0 && y<=0
@@ -249,11 +264,11 @@ function update(dt, elapsed = dt) {
   }
   hero.position.set(x,y,-s)
   hero.rotation.y = Math.atan2(-dx,ds || (dx ? 0 : 1))
-  hero.rotation.z = grounded ? -(x-center(course[i],s))*.25 : 0
+  hero.rotation.z = grounded ? -(x-center(course[i]))*.25 : 0
   legs[0].rotation.x=grounded ? Math.sin((s+x)*3)*.52 : .65
   legs[1].rotation.x=-legs[0].rotation.x
   camera.position.set(x*.85,4.6+Math.max(0,y)*.35,5.3-s)
-  camera.lookAt(x*.75,.25,-s-2.2)
+  camera.lookAt(x*.75,.25+Math.max(0,y-1.6)*.8,-s-2.2)
   const title = level ? '2 · Lawa' : '1 · Łąka'
   info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : title+' · Belki '+checkpoint+' / '+(course.length-2)
   if (!won && untilShot <= 3) {
