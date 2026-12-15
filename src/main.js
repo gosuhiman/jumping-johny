@@ -197,7 +197,69 @@ function updateLaser(dt) {
   if (untilShot <= -1) untilShot += shotInterval
   return before > 0 && untilShot <= 0 && hit
 }
+const hearts = document.querySelector('#hearts')
+const warning = document.querySelector('#warning')
+let lives = 3
+let ghostTime = 0
+const ghosts = [0x91ecff,0xd3a4ff,0xff9ecb].map(color => {
+  const body = new T.Group()
+  scene.add(body)
+  box(body,color,0,0,0,.91,.85,.77,.32)
+  for(const side of [-1,1]) {
+    oval(body,color,side*.48,0,0,.17,.13,.14)
+    oval(body,0x211638,side*.17,.05,.38,.065,.11,.045)
+    oval(body,0xffffff,side*.17,.09,.42,.022,.03,.015)
+  }
+  for(const n of [-1,0,1]) oval(body,color,n*.28,-.31,0,.17,.19,.3)
+  return {body,near:0}
+})
+function resetGhosts() {
+  ghostTime = 0
+  lives = 3
+  ghosts.forEach((g,n) => {
+    g.home = course[level ? 2+n*3 : 1+n]
+    g.body.position.set(center(g.home),.62,-g.home[0]-2)
+    g.body.visible = true
+    g.near = 0
+  })
+}
+function updateGhosts(dt,lastY) {
+  ghostTime += dt
+  let longest = 0
+  for(const g of ghosts) {
+    if(!g.body.visible) continue
+    const p = g.body.position
+    const phase = ghostTime*1.6+g.home[0]
+    const chase = Math.hypot(p.x-x,p.z+s)<4 && y>=0 && !won
+    const tx = chase ? x : center(g.home)+Math.sin(phase)*.85
+    const tz = chase ? -s-.58 : -g.home[0]-2.8+Math.cos(phase)*1.8
+    const step = Math.min(1,dt*1.65/Math.max(.001,Math.hypot(tx-p.x,tz-p.z)))
+    p.x += (tx-p.x)*step
+    p.z += (tz-p.z)*step
+    p.y = .62+.07*Math.sin(phase*2)
+    const distance = Math.hypot(p.x-x,p.z+s)
+    if(distance<.88 && lastY>1 && y<=1 && speed<0) {
+      g.body.visible = false
+      speed = 5
+      y = 1
+      grounded = false
+      continue
+    }
+    g.near = chase && distance<1.1 ? g.near+dt : 0
+    longest = Math.max(longest,g.near)
+  }
+  if(longest>=3-1e-8) {
+    lives--
+    for(const g of ghosts) g.near = 0
+    longest = 0
+  }
+  hearts.textContent = '♥'.repeat(lives)+'♡'.repeat(3-lives)
+  warning.textContent = longest ? 'Wskocz na duszka! '+Math.ceil(3-longest)+' s' : ''
+  return lives===0
+}
+resetGhosts()
 function reset(i) {
+  for(const g of ghosts) g.near = 0
   s = i ? course[i][0]+1 : 0
   x = center(course[i])
   y = level===1 && i===0 ? 6 : 0
@@ -217,6 +279,7 @@ function startLevel(index) {
   scene.fog.color.set(level ? 0xee5340 : 0xadeaff)
   untilShot = shotInterval
   target.visible = hit = false
+  resetGhosts()
   reset(0)
 }
 window.addEventListener('keydown', e => {
@@ -260,6 +323,10 @@ function update(dt, elapsed = dt) {
   const struck = updateLaser(elapsed)
   if(struck || y < -5) {
     reset(struck ? 0 : Math.max(0,checkpoint-2))
+    return update(0)
+  }
+  if(updateGhosts(elapsed,lastY)) {
+    startLevel(level)
     return update(0)
   }
   hero.position.set(x,y,-s)
