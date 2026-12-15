@@ -9,6 +9,8 @@ header,footer,#info{position:absolute;background:#153655eb;border:3px solid whit
 header{top:22px;left:24px;font-size:26px;font-weight:1000;letter-spacing:-1px;transform:rotate(-3deg)}
 em,b{color:#ffdc4a}
 #info{top:22px;right:24px}
+#treasure{position:absolute;top:97px;left:25px;padding:7px 14px;border-radius:20px;background:#302050ed;color:#ffdd55}
+#hearts.boost{font-size:clamp(18px,3vw,34px);letter-spacing:1px}
 #cloudTimer{position:absolute;right:26px;top:82px;width:210px;height:20px;accent-color:#ffb500}
 #lives{position:absolute;top:15px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 2px 3px #16244c}
 #hearts{font-size:42px;line-height:1.25;color:#ff3157;letter-spacing:5px;-webkit-text-stroke:2px white}
@@ -29,10 +31,11 @@ em,b{color:#ffdc4a}
 footer{bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:clamp(12px,2vw,18px)}
 </style>
 <header>Jumping <em>Johny</em></header>
+<div id="treasure">Skarby · 0</div>
 <div id="lives"><div id="hearts">♥♥♥</div><div id="warning"></div></div>
 <div id="info">Do flagi!</div>
 <progress id="cloudTimer" aria-label="Czas do zniknięcia chmurki" max="1" value="1" hidden></progress>
-<footer><b>WASD / strzałki</b>   ruch　　 <b>Spacja</b>   skok　　 <span id="skyShortcut" hidden><b>P</b> Niebo　 <b>Y</b> Macki　 <b>F</b> Drzewa　　 </span><b>R</b>   od nowa</footer>
+<footer><b>WASD / strzałki</b>   ruch　　 <b>Spacja</b>   skok　　 <span id="skyShortcut" hidden><b>C</b> Lawa　 <b>P</b> Niebo　 <b>Y</b> Macki　 <b>F</b> Upu-upu　 <b>U</b> Miód　　 </span><b>R</b>   od nowa</footer>
 <div id="nextStage" hidden role="dialog" aria-labelledby="question">
   <section>
     <b>Brawo! Kraina Macek za Tobą!</b>

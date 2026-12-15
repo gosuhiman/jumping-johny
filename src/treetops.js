@@ -7,11 +7,11 @@ export function makeTreetops(context) {
   const sides = [false,true].map(back=>makeSide(context,world,back))
   let side = 0
   let flip = 0
-  function start() {
+  function start(atHoney=false) {
     world.visible = true
     flip = side = 0
     sides[1].world.visible = false
-    sides[0].start()
+    sides[0].start(atHoney)
   }
   function update(dt,dx,ds,yaw) {
     if(flip>0) {
@@ -152,14 +152,19 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
   }
 
   let x,d,y,vy,time,standing,climbing,unlocked,stars
-  function start() {
+  function start(atHoney=false) {
     world.visible = true
     x=d=y=vy=time=stars=0
     standing=surfaces.find(p=>p.platform===startDeck)
     climbing=false
-    unlocked=back
-    gate.position.y=0
-    key.visible=!back
+    unlocked=back || atHoney
+    gate.position.y=unlocked ? 4 : 0
+    key.visible=!unlocked
+    if(atHoney) {
+      d=50
+      y=-.8
+      standing=surfaces.find(p=>p.a===42)
+    }
     for(const board of boards) board.token.visible=true
     scene.background.set(back ? 0xffb594 : 0x82dbff)
     scene.fog.color.set(back ? 0xffdfbc : 0xc5efff)
@@ -240,7 +245,7 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
     camera.position.set(x+5.4*Math.sin(yaw),h+5.1,5.4*Math.cos(yaw)-d)
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))
     const done=unlocked && !!standing && (back ? d>=51 : Math.hypot(x/2.1,(d-52)/1.55)<=1)
-    info.textContent=(done && back?'Brawo! Meta!':back?'Druga strona':'Nad koronami drzew')+'  ★ '+stars+'/3'
+    info.textContent=(done && back?'Brawo! Meta!':back?'Upu-upu · 2':'Upu-upu · 1')+'  ★ '+stars+'/3'
     warning.textContent=done?'':!back && unlocked && d<1?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
       d>19 && d<24?'Miód! Idź prosto na żółtą ścianę':
       d>40 ? (back?'Do flagi!':unlocked?'Wejdź na miód za bramą!':'Znajdź złoty klucz!'):''

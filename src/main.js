@@ -69,13 +69,41 @@ for(let i=0;i<225;i++) {
     spark.material.emissive.set(0xff9900)
     embers.push(spark)
   }
-  if(Math.abs(x)>5) {
+  if(Math.abs(x)>5 && !(x>0 && x<9 && z>-25)) {
     const h = 2+Math.random()*11
     const rock = shape(volcano,new T.CylinderGeometry(1,2,h,6),i%2 ? 0x392239 : 0x542639,x,-6+h/2,z)
     rock.rotation.z = .15*Math.sin(i)
   }
 }
 
+const stones = [[3.5,1,1.35],[4.3,4.2,1.25],[4.3,7.5,1.25],
+  [4.3,10.8,1.25],[4.3,14.1,1.85],[3.5,17.4,1.3]]
+for(const [sx,d,r] of stones) {
+  shape(volcano,new T.CylinderGeometry(r,r+.6,6,12),0x43304e,sx,-3,-d)
+  shape(volcano,new T.CylinderGeometry(r,r,.18,12),0xb595a5,sx,-.09,-d)
+  shape(volcano,new T.TorusGeometry(r*.83,.04,6,28),0xffbd56,sx,.02,-d).rotation.x=Math.PI/2
+}
+const loot = new T.Group()
+volcano.add(loot)
+loot.position.set(stones[4][0],0,-stones[4][1])
+const coinShape = new T.CylinderGeometry(.28,.28,.11,20)
+for(let stack=0;stack<7;stack++) {
+  const a=stack*Math.PI/3
+  const r=stack===6 ? 0 : .65
+  for(let n=0;n<(stack===6 ? 8 : 3+stack%3);n++) {
+    shape(loot,coinShape,n%2 ? 0xffc900 : 0xff9500,r*Math.cos(a),.06+.115*n,r*Math.sin(a))
+  }
+}
+const bigCoin = shape(loot,coinShape,0xffdb16,0,1.52,0)
+bigCoin.scale.setScalar(1.75)
+bigCoin.rotation.x=Math.PI/2
+bigCoin.material.emissive.set(0xbb6000)
+const treasure = document.querySelector('#treasure')
+let points = 0
+let boosted = false
+function showPoints() {
+  treasure.textContent = 'Skarby · '+points+(points>=5 && !boosted && !treetops.world.visible ? '   I → 10 ♥' : '')
+}
 function center(beam) {
   return beam[3].position.x
 }
@@ -556,9 +584,10 @@ let lives = 3
 let restartDelay = 0
 let heartDisplay = ''
 function showLives() {
-  const total = level===2 ? 4 : 3
+  const total = boosted ? 10 : level===2 ? 4 : 3
   if(heartDisplay===lives+'/'+total) return
   heartDisplay = lives+'/'+total
+  hearts.className = boosted ? 'boost' : ''
   hearts.innerHTML = '♥'.repeat(Math.floor(lives))+
     (lives%1 ? '<span class="half">♥</span>' : '')+
     '<span style="color:black">'+'♥'.repeat(total-Math.ceil(lives))+'</span>'
@@ -642,12 +671,13 @@ function reset(i) {
   keys.clear()
 }
 const treetops = makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,warning})
-function startTreetops() {
+function startTreetops(atHoney=false) {
   startLevel(3)
   purple.visible=false
   hearts.hidden=true
   warning.textContent=''
-  treetops.start()
+  treetops.start(atHoney)
+  showPoints()
 }
 const nextStage = document.querySelector('#nextStage')
 function chooseStage(yes) {
@@ -661,6 +691,9 @@ document.querySelector('#yes').onclick = () => chooseStage(true)
 document.querySelector('#no').onclick = () => chooseStage(false)
 function startLevel(index) {
   treetops.world.visible = false
+  boosted = false
+  if(index===1) loot.visible=true
+  showPoints()
   hearts.hidden = false
   nextStage.hidden = true
   yaw = 0
@@ -702,6 +735,16 @@ window.addEventListener('keydown', e => {
   }
   keys.add(e.code)
   if(localPreview && e.code==='KeyF') startTreetops()
+  if(localPreview && e.code==='KeyU') startTreetops(true)
+  if(localPreview && e.code==='KeyC') startLevel(1)
+  if(e.code==='KeyI' && points>=5 && !boosted && !won && !treetops.world.visible &&
+     !restartDelay && !caught && rideTime===null) {
+    points-=5
+    boosted=true
+    lives=10
+    showLives()
+    showPoints()
+  }
   if(e.code==='KeyR') startLevel(0)
   if(localPreview && e.code==='KeyP') startLevel(2)
   if(localPreview && e.code==='KeyY') startLevel(3)
@@ -744,12 +787,18 @@ function update(dt, elapsed = dt) {
   const lastY=y
   y+=speed*dt
   const i=course.findIndex(beam => beam[3].visible && s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam))<=beam[2]/2)
-  shadow.visible=i>=0
+  const stone=level===1 && stones.find(([sx,d,r])=>Math.hypot(x-sx,s-d)<=r)
+  shadow.visible=i>=0 || !!stone
   shadow.position.set(x,.04,-s)
-  grounded=i>=0 && lastY>=0 && y<=0
+  grounded=shadow.visible && lastY>=0 && y<=0
   if(grounded) {
     y=speed=0
-    checkpoint=i
+    checkpoint=stone ? 0 : i
+    if(stone && loot.visible && Math.hypot(x-loot.position.x,s+loot.position.z)<1.1) {
+      loot.visible=false
+      points+=5
+      showPoints()
+    }
     if(i===course.length-1) {
       if(level===3) {
         won=true
@@ -809,7 +858,7 @@ function update(dt, elapsed = dt) {
   }
   hero.position.set(x,y,-s)
   hero.rotation.y = dx || ds ? Math.atan2(-dx,ds) : yaw
-  hero.rotation.z = grounded ? -(x-center(course[i]))*.25 : 0
+  hero.rotation.z = grounded && !stone ? -(x-center(course[i]))*.25 : 0
   legs[0].rotation.x=grounded ? Math.sin((s+x)*3)*.52 : .65
   legs[1].rotation.x=-legs[0].rotation.x
   camera.position.set(x+5.3*Math.sin(yaw),4.6+Math.max(0,y)*.35,5.3*Math.cos(yaw)-s)
@@ -828,6 +877,7 @@ renderer.setAnimationLoop(time => {
   const elapsed = Math.max(0,Math.min(.25,(time-previous)/1000))
   update(Math.min(.04,elapsed),elapsed)
   if (volcano.visible) {
+    bigCoin.rotation.z=time*.003
     lava.position.y = -6.5 + .08*Math.sin(time*.003)
     embers.forEach((spark,i) => {
       spark.position.y = -6 + (time*.002+i*1.73)%9
