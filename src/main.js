@@ -115,7 +115,7 @@ scene.add(sky)
 sky.visible = false
 let cloudTime = 0
 const cloudTimer = document.querySelector('#cloudTimer')
-const cloudDuration = 3
+const cloudDuration = 1
 cloudTimer.max = cloudDuration
 function makeSky() {
   const path = []
@@ -132,7 +132,10 @@ function makeSky() {
       oval(cloud,k%2 ? 0xbce5ff : 0xeeeeff,Math.cos(angle)*(width/2-.34),
         -.57,-d+Math.sin(angle)*1.25,.56,.52,.56)
     }
-    box(cloud,0x459fec,0,.01,-d-1.16,1,.02,.15)
+    if(n>0 && n<9) {
+      box(cloud,0x192a62,0,.018,-d+1.04,2.24,.036,.34)
+      cloud.userData.bar = box(cloud,0x21df85,0,.045,-d+1.04,2.1,.025,.23)
+    }
   }
   for(let n=0;n<65;n++) {
     const x = (n%2 ? 1 : -1)*(6+Math.random()*22)
@@ -258,9 +261,12 @@ function makePurple() {
         shape(pad,new T.ConeGeometry(.32,.85,8),0xffead3,spikeSide*1.35,.45,-d+j*.66)
       }
     }
+    if(i%2===0) continue
     const beast = new T.Group()
     pad.add(beast)
-    beast.userData.home = new T.Vector3(i%2 ? -.74 : .74,.46,-d)
+    beast.userData.damage = i%4===1 ? 1 : .5
+    if(beast.userData.damage===.5) beast.scale.setScalar(.78)
+    beast.userData.home = new T.Vector3(i%4===1 ? -.74 : .74,.46,-d)
     beast.position.copy(beast.userData.home)
     oval(beast,0x8422d9,0,0,0,.49,.46,.43)
     for(const side of [-1,1]) {
@@ -271,7 +277,6 @@ function makePurple() {
     }
     beasts.push(beast)
   }
-  box(purple,0x5c147a,0,-6.5,-38,160,1,160)
   box(purple,0xffcc11,0,1.55,-75,.14,3,.14)
   box(purple,0xff294c,.88,2.55,-75,1.8,1.1,.12)
   for(let i=0;i<42;i++) {
@@ -397,11 +402,70 @@ const arms = [-1,1].map(side => {
   }
   return pivot
 })
+const waterGeo = new T.PlaneGeometry(90,160,90,160)
+waterGeo.rotateX(-Math.PI/2)
+const water = shape(purple,waterGeo,0x832dda,0,-6,-38)
+water.material.flatShading = true
+water.material.roughness = .28
+const pebble = shape(purple,new T.DodecahedronGeometry(.32),0x554760,0,0,0)
+const ripple = shape(purple,new T.RingGeometry(.9,1,48),0xf5caff,0,-5.75,0)
+ripple.rotation.x = -Math.PI/2
+ripple.material.transparent = true
+const drops = Array.from({length:12},()=>oval(purple,0xdfa6ff,0,0,0,.09,.16,.09))
+let audio
+function enableAudio() {
+  if(!window.AudioContext) return
+  audio ??= new AudioContext()
+  if(audio.state==='suspended') audio.resume()
+}
+window.addEventListener('pointerdown',enableAudio)
+function splash() {
+  if(audio?.state!=='running') return
+  const noise = audio.createBuffer(1,Math.floor(audio.sampleRate*.45),audio.sampleRate)
+  const samples = noise.getChannelData(0)
+  for(let i=0;i<samples.length;i++) samples[i]=(Math.random()*2-1)*(1-i/samples.length)**3
+  const source = audio.createBufferSource()
+  source.buffer = noise
+  const filter = audio.createBiquadFilter()
+  filter.type='bandpass'
+  filter.frequency.setValueAtTime(380,audio.currentTime)
+  filter.frequency.exponentialRampToValueAtTime(4300,audio.currentTime+.24)
+  const gain = audio.createGain()
+  gain.gain.value=.45
+  source.connect(filter).connect(gain).connect(audio.destination)
+  source.start()
+}
+function updateWater(t,previous) {
+  const pos = waterGeo.attributes.position
+  for(let i=0;i<pos.count;i++) {
+    pos.setY(i,.14*Math.sin(pos.getX(i)*.9+t*2)+.09*Math.cos(pos.getZ(i)*1.6+t*3))
+  }
+  pos.needsUpdate = true
+  const age = t%4
+  if(previous===0 || age<previous%4) {
+    pebble.position.set(Math.floor(t/4)%2 ? -3.4 : 3.4,8,-s-5)
+  }
+  pebble.visible = age<1.2
+  pebble.position.y = 8-14*(age/1.2)**2
+  pebble.rotation.x = t*5
+  if(previous%4<1.2 && age>=1.2) splash()
+  const u = age-1.2
+  ripple.visible = u>=0 && u<1
+  ripple.position.set(pebble.position.x,-5.75,pebble.position.z)
+  ripple.scale.setScalar(.25+u*2)
+  ripple.material.opacity = 1-u
+  drops.forEach((drop,i)=>{
+    drop.visible = u>=0 && u<.7
+    drop.position.set(pebble.position.x+Math.sin(i*2.4)*u*2,-6+u*(6+i%3-11*u),
+      pebble.position.z+Math.cos(i*2.4)*u*2)
+  })
+}
 let purpleTime = 0
 let caught = false
 function updatePurple(dt,lastY) {
   const before = purpleTime
   purpleTime += dt
+  updateWater(purpleTime,before)
   fumes.forEach((mist,i) => {
     const t = (purpleTime*.2+i*.21)%1
     mist.position.y = -6+10*t
@@ -438,7 +502,7 @@ function updatePurple(dt,lastY) {
       grounded = false
     } else if(grounded) {
       beast.visible = false
-      lives = Math.max(0,lives-1)
+      lives = Math.max(0,lives-beast.userData.damage)
     }
   }
   if(Math.floor(before/10)!==Math.floor(purpleTime/10)) {
@@ -464,7 +528,9 @@ function showLives() {
   const total = level===2 ? 4 : 3
   if(heartDisplay===lives+'/'+total) return
   heartDisplay = lives+'/'+total
-  hearts.innerHTML = '♥'.repeat(lives)+'<span style="color:black">'+'♥'.repeat(total-lives)+'</span>'
+  hearts.innerHTML = '♥'.repeat(Math.floor(lives))+
+    (lives%1 ? '<span class="half">♥</span>' : '')+
+    '<span style="color:black">'+'♥'.repeat(total-Math.ceil(lives))+'</span>'
 }
 let ghostTime = 0
 const ghostColors = [0x91ecff,0xd3a4ff,0xff9ecb]
@@ -543,6 +609,7 @@ function reset(i) {
   keys.clear()
 }
 function startLevel(index) {
+  yaw = 0
   rideTime = null
   restartDelay = 0
   level = index
@@ -565,10 +632,16 @@ function startLevel(index) {
   resetGhosts()
   reset(0)
 }
+let yaw = 0
+window.addEventListener('contextmenu',e=>e.preventDefault())
+window.addEventListener('mousemove',e=>{
+  if((e.buttons & 2) && rideTime===null && !won) yaw -= e.movementX*.006
+})
 const localPreview = import.meta.env.DEV && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)
 document.querySelector('#skyShortcut').hidden = !localPreview
 window.addEventListener('keydown', e => {
   if(e.repeat) return
+  enableAudio()
   keys.add(e.code)
   if(e.code==='KeyR') startLevel(0)
   if(localPreview && e.code==='KeyP') startLevel(2)
@@ -596,8 +669,10 @@ function update(dt, elapsed = dt) {
     return update(0)
   }
   if(level!==0) moveBeams(dt)
-  const dx = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
-  const ds = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
+  const right = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
+  const forward = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
+  const dx = right*Math.cos(yaw)-forward*Math.sin(yaw)
+  const ds = forward*Math.cos(yaw)+right*Math.sin(yaw)
   const stride = 4.8*dt/Math.max(1,Math.hypot(dx,ds))
   x+=dx*stride
   s+=ds*stride
@@ -633,6 +708,14 @@ function update(dt, elapsed = dt) {
   const onCloud = level===2 && grounded && i>0 && !won
   cloudTimer.hidden = !onCloud
   cloudTime = onCloud ? cloudTime+elapsed : 0
+  if(level===2) course.forEach((beam,n)=>{
+    const bar = beam[3].userData.bar
+    if(!bar) return
+    const left = onCloud && n===i ? Math.max(0,1-cloudTime/cloudDuration) : 1
+    bar.scale.x = left
+    bar.position.x = (left-1)*1.05
+    bar.material.color.set(left<.33 ? 0xff2444 : left<.66 ? 0xffbc22 : 0x21df85)
+  })
   if(onCloud) {
     cloudTimer.value = Math.max(0,cloudDuration-cloudTime)
     if(cloudTime>=cloudDuration-1e-8) {
@@ -657,12 +740,12 @@ function update(dt, elapsed = dt) {
     return
   }
   hero.position.set(x,y,-s)
-  hero.rotation.y = Math.atan2(-dx,ds || (dx ? 0 : 1))
+  hero.rotation.y = dx || ds ? Math.atan2(-dx,ds) : yaw
   hero.rotation.z = grounded ? -(x-center(course[i]))*.25 : 0
   legs[0].rotation.x=grounded ? Math.sin((s+x)*3)*.52 : .65
   legs[1].rotation.x=-legs[0].rotation.x
-  camera.position.set(x*.85,4.6+Math.max(0,y)*.35,5.3-s)
-  camera.lookAt(x*.75,.25+Math.max(0,y-1.6)*.8,-s-2.2)
+  camera.position.set(x+5.3*Math.sin(yaw),4.6+Math.max(0,y)*.35,5.3*Math.cos(yaw)-s)
+  camera.lookAt(x-2.2*Math.sin(yaw),.25+Math.max(0,y-1.6)*.8,-s-2.2*Math.cos(yaw))
   if(level===3 && strikeZone.visible && purpleTime%10<3) {
     warning.textContent = 'Macki za '+Math.ceil(3-purpleTime%10)+' s!'
   }
