@@ -115,7 +115,8 @@ scene.add(sky)
 sky.visible = false
 let cloudTime = 0
 const cloudTimer = document.querySelector('#cloudTimer')
-const cloudDuration = 1.5
+const cloudDuration = 3
+cloudTimer.max = cloudDuration
 function makeSky() {
   const path = []
   for(let n=0;n<=9;n++) {
@@ -230,21 +231,68 @@ function ride(dt) {
   camera.position.y += 5.2+Math.max(0,-dir.y)*3
   camera.lookAt(p.clone().addScaledVector(forward,1.4))
   if(air===1) {
-    won=true
-    info.textContent='Brawo! Meta! 🏆'
+    info.textContent='Za chwilę kraina macek!'
+    if(rideTime>=slideDuration+1.65) startLevel(3)
   }
+}
+const purple = new T.Group()
+purple.visible = false
+scene.add(purple)
+const beasts = []
+const fumes = []
+function makePurple() {
+  const path = []
+  for(let i=0;i<=15;i++) {
+    const pad = new T.Group()
+    purple.add(pad)
+    const d = 5*i
+    path.push([d-1.7,d+1.7,3.4,pad])
+    box(pad,0x100e19,0,-.32,-d,3.4,.64,3.4,.15)
+    box(pad,0xc357ff,0,-.35,-d,3.44,.1,3.44,.04)
+    if(i===0 || i===15) continue
+    const beast = new T.Group()
+    pad.add(beast)
+    beast.position.set(i%2 ? -.74 : .74,.46,-d)
+    oval(beast,0x8422d9,0,0,0,.49,.46,.43)
+    for(const side of [-1,1]) {
+      shape(beast,new T.ConeGeometry(.15,.38,8),0xff8afe,side*.26,.4,0).rotation.z=-side*.45
+      oval(beast,0xffee63,side*.17,.08,.36,.13,.14,.08)
+      oval(beast,0x190b29,side*.17,.08,.44,.05,.09,.03)
+      oval(beast,0x500d8f,side*.21,-.34,.1,.19,.12,.19)
+    }
+    beasts.push(beast)
+  }
+  box(purple,0x5c147a,0,-6.5,-38,160,1,160)
+  box(purple,0xffcc11,0,1.55,-75,.14,3,.14)
+  box(purple,0xff294c,.88,2.55,-75,1.8,1.1,.12)
+  for(let i=0;i<42;i++) {
+    const side = i%2 ? 1 : -1
+    const curl = new T.CatmullRomCurve3(Array.from({length:15},(_,j)=>
+      new T.Vector3(Math.sin(j*.55),j*.43,Math.cos(j*.5)*.4)))
+    const mist = shape(purple,new T.TubeGeometry(curl,32,.085,6),0xf9aeff,
+      side*(3+Math.random()*5),-5,4-i*2.15)
+    mist.material.transparent = true
+    mist.material.depthWrite = false
+    fumes.push(mist)
+    if(i%3===0) {
+      const arm = shape(purple,new T.TubeGeometry(curl,32,.42,8),0x9823cb,side*7,-6,4-i*2.15)
+      arm.scale.y=1.6
+    }
+  }
+  return path
 }
 const courses = [
   makeCourse(meadow,3,[0xffb95c,0xe99348]),
   makeCourse(volcano,10,[0x645982,0x473d67]),
-  makeSky()
+  makeSky(),
+  makePurple()
 ]
 let motionTime = 0
 function moveBeams(dt) {
   motionTime += dt
   for(let i=1;i<course.length-1;i++) {
     const position = course[i][3].position
-    const next = level===2
+    const next = level>=2
       ? .78*Math.sin(motionTime*1.4+i*1.35)
       : (.55+.045*i)*Math.sin(motionTime*1.25+i*.85)
     if(grounded && checkpoint===i) x += next-position.x
@@ -324,6 +372,61 @@ function updateLaser(dt) {
   if (untilShot <= -1) untilShot += shotInterval
   return before > 0 && untilShot <= 0 && hit
 }
+const strikeZone = new T.Group()
+purple.add(strikeZone)
+const violetRing = new T.Mesh(new T.RingGeometry(1.05,1.3,48),new T.MeshBasicMaterial({color:0xe546ff}))
+violetRing.rotation.x = -Math.PI/2
+strikeZone.add(violetRing)
+const arms = [-1,1].map(side => {
+  const pivot = new T.Group()
+  strikeZone.add(pivot)
+  pivot.position.set(side*5,.25,0)
+  for(let n=0;n<16;n++) {
+    const r = .55-n*.021
+    oval(pivot,0xac29e8,-side*n*.32,.24*Math.sin(n*.4),0,.41,r,r)
+    if(n%2) oval(pivot,0xff9eed,-side*n*.32,.24*Math.sin(n*.4),r,.12,.12,.06)
+  }
+  return pivot
+})
+let purpleTime = 0
+let caught = false
+function updatePurple(dt,lastY) {
+  const before = purpleTime
+  purpleTime += dt
+  fumes.forEach((mist,i) => {
+    const t = (purpleTime*.2+i*.21)%1
+    mist.position.y = -6+10*t
+    mist.rotation.y = purpleTime+i
+    mist.material.opacity = .44*Math.sin(Math.PI*t)
+  })
+  for(const beast of beasts) {
+    if(!beast.visible) continue
+    const p = beast.position
+    if(Math.hypot(x-beast.parent.position.x-p.x,s+p.z)>.7) continue
+    if(lastY>.9 && y<=.9 && speed<0) {
+      beast.visible = false
+      speed = 5
+      y = .9
+      grounded = false
+    } else if(grounded) {
+      beast.visible = false
+      lives = Math.max(0,lives-2)
+    }
+  }
+  if(Math.floor(before/10)!==Math.floor(purpleTime/10)) {
+    strikeZone.position.set(x,.055,-s)
+    strikeZone.visible = true
+  }
+  if(!strikeZone.visible) return
+  const age = purpleTime%10
+  const angle = 1.4*T.MathUtils.clamp((3-age)/.32,0,1)
+  arms[0].rotation.z = angle
+  arms[1].rotation.z = -angle
+  if(age>=3 && before%10<3) {
+    caught = Math.hypot(x-strikeZone.position.x,s+strikeZone.position.z)<=1.3
+  }
+  if(age>=3.55) strikeZone.visible = false
+}
 const hearts = document.querySelector('#hearts')
 const warning = document.querySelector('#warning')
 let lives = 3
@@ -354,7 +457,7 @@ function resetGhosts() {
   ghostTime = 0
   lives = level===2 ? 4 : 3
   ghosts.forEach((g,n) => {
-    g.body.visible = level===2 || n<3
+    g.body.visible = level===2 || (level!==3 && n<3)
     if(!g.body.visible) return
     g.home = course[level===2 ? (n || 4) : level ? 2+n*3 : 1+n]
     g.body.position.set(center(g.home),.62,-(g.home[0]+g.home[1])/2)
@@ -420,8 +523,12 @@ function startLevel(index) {
   meadow.visible = level === 0
   volcano.visible = level === 1
   sky.visible = level === 2
-  scene.background.set([0x89dcff,0x69223b,0x579cf6][level])
-  scene.fog.color.set([0xadeaff,0xee5340,0xffdaee][level])
+  purple.visible = level === 3
+  purpleTime = 0
+  caught = strikeZone.visible = false
+  for(const beast of beasts) beast.visible = true
+  scene.background.set([0x89dcff,0x69223b,0x579cf6,0x4c157e][level])
+  scene.fog.color.set([0xadeaff,0xee5340,0xffdaee,0xbb66e9][level])
   untilShot = shotInterval
   target.visible = hit = false
   resetGhosts()
@@ -434,6 +541,7 @@ window.addEventListener('keydown', e => {
   keys.add(e.code)
   if(e.code==='KeyR') startLevel(0)
   if(localPreview && e.code==='KeyP') startLevel(2)
+  if(localPreview && e.code==='KeyY') startLevel(3)
   if(e.code==='Space' && grounded && !won) {
     speed=8
     grounded=false
@@ -444,6 +552,11 @@ window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(won) return
+  if(caught) {
+    purpleTime += elapsed
+    if(purpleTime%10>=3.7) startLevel(2)
+    return
+  }
   if(rideTime!==null) return ride(dt)
   if(restartDelay>0) {
     restartDelay -= elapsed
@@ -468,18 +581,22 @@ function update(dt, elapsed = dt) {
     y=speed=0
     checkpoint=i
     if(i===course.length-1) {
-      if(level<courses.length-1) {
+      if(level===3) {
+        won=true
+        target.visible = strikeZone.visible = false
+      } else if(level<2) {
         startLevel(level+1)
         return update(0)
+      } else {
+        choice = -1
+        entrance = new T.Vector3(x,0,-s)
+        rideTime = 0
+        grounded = shadow.visible = target.visible = false
+        cloudTimer.hidden = true
+        warning.textContent = ''
+        info.textContent = 'Zjeżdżamy!'
+        return ride(0)
       }
-      choice = -1
-      entrance = new T.Vector3(x,0,-s)
-      rideTime = 0
-      grounded = shadow.visible = target.visible = false
-      cloudTimer.hidden = true
-      warning.textContent = ''
-      info.textContent = 'Zjeżdżamy!'
-      return ride(0)
     }
   }
   const onCloud = level===2 && grounded && i>0 && !won
@@ -492,12 +609,17 @@ function update(dt, elapsed = dt) {
       grounded = shadow.visible = false
     }
   }
+  if(level===3 && !won) updatePurple(elapsed,lastY)
+  if(caught) {
+    info.textContent = 'Macki! Wracasz do Nieba!'
+    return
+  }
   const struck = updateLaser(elapsed)
   if(struck || y < -5) {
     reset(level===2 ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
     return update(0)
   }
-  if(updateGhosts(elapsed,lastY)) {
+  if(lives===0 || updateGhosts(elapsed,lastY)) {
     showLives()
     warning.textContent = 'Spróbuj jeszcze raz!'
     restartDelay = 1
@@ -510,7 +632,10 @@ function update(dt, elapsed = dt) {
   legs[1].rotation.x=-legs[0].rotation.x
   camera.position.set(x*.85,4.6+Math.max(0,y)*.35,5.3-s)
   camera.lookAt(x*.75,.25+Math.max(0,y-1.6)*.8,-s-2.2)
-  const title = ['1 · Łąka · Belki','2 · Lawa · Belki','3 · Niebo · Chmurki'][level]
+  if(level===3 && strikeZone.visible && purpleTime%10<3) {
+    warning.textContent = 'Macki za '+Math.ceil(3-purpleTime%10)+' s!'
+  }
+  const title = ['1 · Łąka · Belki','2 · Lawa · Belki','3 · Niebo · Chmurki','4 · Kraina macek'][level]
   info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : title+' '+checkpoint+' / '+(course.length-2)
   if (!won && untilShot <= 3) {
     info.textContent = untilShot > 0 ? 'Uciekaj! Laser za ' + Math.ceil(untilShot) + ' s' : hit ? (level===2 ? 'Chmurkę wstecz!' : 'Od początku poziomu!') : 'Udało się uniknąć lasera!'
