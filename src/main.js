@@ -134,7 +134,7 @@ function makeSky() {
     box(cloud,0x459fec,0,.01,-d-1.16,1,.02,.15)
   }
   for(let n=0;n<65;n++) {
-    const x = (n%2 ? 1 : -1)*(10+Math.random()*22)
+    const x = (n%2 ? 1 : -1)*(6+Math.random()*22)
     const z = 10-Math.random()*90
     const h = Math.random()*14-11
     oval(sky,0xfceaff,x,h,z,4,1.3,2)
@@ -142,28 +142,40 @@ function makeSky() {
   }
   return path
 }
-const slidePoints = [new T.Vector3(0,0,-46.5),new T.Vector3(0,-1,-50)]
-for(let i=0;i<=96;i++) {
-  const angle = i*Math.PI/24
-  slidePoints.push(new T.Vector3(5*(1-Math.cos(angle)),-4-i*.5,-55-5*Math.sin(angle)))
+const slideDuration = 5
+const forkStart = .4
+const forkEnd = .75
+let choice = -1
+function slidePoint(t,branch) {
+  let offset
+  if(t<forkStart) {
+    const a = Math.PI*t/forkStart
+    offset = 5*Math.sin(2*a)*Math.sin(a)
+  } else if(t<forkEnd) {
+    const a = Math.PI*(t-forkStart)/(forkEnd-forkStart)
+    offset = branch*7*Math.sin(a)**2
+  } else {
+    const a = Math.PI*(t-forkEnd)/(1-forkEnd)
+    offset = -3*Math.sin(2*a)*Math.sin(a)
+  }
+  const ramp = Math.max(0,(t-.94)/.06)
+  return new T.Vector3(offset,-57*t+2.5*ramp*ramp,-46.5-80*t)
 }
-slidePoints.push(new T.Vector3(0,-55,-60),new T.Vector3(0,-54.5,-64))
-const slide = new T.CatmullRomCurve3(slidePoints)
-slide.arcLengthDivisions = 960
-const slideDuration = 4.2
-function buildSlide() {
+function buildSlide(start,end,branch=0) {
   const vertices = [], indices = [], colors = []
   const rails = [[],[]]
-  for(let i=0;i<=240;i++) {
-    const t = i/240
-    const p = slide.getPointAt(t)
-    const dir = slide.getTangentAt(t)
-    const side = new T.Vector3(-dir.z,0,dir.x).normalize()
+  const steps = Math.round((end-start)*320)
+  for(let i=0;i<=steps;i++) {
+    const t = start+(end-start)*i/steps
+    const p = slidePoint(t,branch)
+    const gap = Math.abs(p.x)
     for(let j=0;j<=16;j++) {
-      const u = (j-8)/8
-      const v = p.clone().addScaledVector(side,1.65*u)
+      const inner = branch*(j-8)<0
+      const u = (j-8)/8*(inner ? Math.min(1,gap/1.65) : 1)
+      const v = p.clone()
+      v.x += 1.65*u
       v.y += .88*u**4
-      if(j===0 || j===16) rails[j/16].push(v)
+      if((j===0 || j===16) && (!inner || gap>=1.65)) rails[j/16].push(v)
       vertices.push(v.x,v.y,v.z)
       const chevron = (i+Math.abs(j-8)*.6)%24<3
       const stripe = i%24>=12 && i%24<=13
@@ -180,22 +192,31 @@ function buildSlide() {
   geo.computeVertexNormals()
   sky.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})))
   for(const rail of rails) {
-    shape(sky,new T.TubeGeometry(new T.CatmullRomCurve3(rail),240,.12,8),0x102e8b,0,0,0)
+    shape(sky,new T.TubeGeometry(new T.CatmullRomCurve3(rail),steps,.12,8),0x102e8b,0,0,0)
   }
-  oval(sky,0xffffff,0,-65,-76,4,1,4)
-  box(sky,0xffcc11,0,-62.5,-76,.14,3,.14)
-  box(sky,0xff294c,.88,-61.55,-76,1.8,1.1,.12)
-  oval(sky,0xffcc11,0,-61,-76,.21,.21,.21)
 }
-buildSlide()
+buildSlide(0,forkStart)
+buildSlide(forkStart,forkEnd,-1)
+buildSlide(forkStart,forkEnd,1)
+buildSlide(forkEnd,1)
+const finishZ = slidePoint(1,0).z-12
+oval(sky,0xffffff,0,-65,finishZ,4,1,4)
+box(sky,0xffcc11,0,-62.5,finishZ,.14,3,.14)
+box(sky,0xff294c,.88,-61.55,finishZ,1.8,1.1,.12)
+oval(sky,0xffcc11,0,-61,finishZ,.21,.21,.21)
 let rideTime = null
 let entrance
 function ride(dt) {
   rideTime += dt
   const progress = Math.min(1,rideTime/slideDuration)
   const t = progress*(.65+.35*progress)
-  const p = slide.getPointAt(t)
-  const dir = slide.getTangentAt(t)
+  if(t<forkStart) {
+    if(pressed('ArrowLeft','KeyA')) choice = -1
+    if(pressed('ArrowRight','KeyD')) choice = 1
+    info.textContent = choice<0 ? '← Lewa trasa · Zmień →' : 'Zmień ← · Prawa trasa →'
+  } else info.textContent = t<forkEnd ? (choice<0 ? 'W lewo!' : 'W prawo!') : 'Do flagi!'
+  const p = slidePoint(t,choice)
+  const dir = slidePoint(Math.min(1,t+.005),choice).sub(slidePoint(Math.max(0,t-.005),choice)).normalize()
   const air = Math.min(1,Math.max(0,rideTime-slideDuration))
   p.z -= 12*air
   p.y += 4.5*air-11*air*air
@@ -203,7 +224,7 @@ function ride(dt) {
   hero.position.copy(p)
   hero.rotation.set(0,Math.atan2(-dir.x,-dir.z),-.28*dir.x)
   legs[0].rotation.x = legs[1].rotation.x = 1.15*(1-air)
-  const forward = new T.Vector3(dir.x,0,dir.z).normalize()
+  const forward = new T.Vector3(dir.x*.28,0,dir.z).normalize()
   camera.position.copy(p).addScaledVector(forward,-5.5)
   camera.position.x += air*3
   camera.position.y += 5.2+Math.max(0,-dir.y)*3
@@ -451,6 +472,7 @@ function update(dt, elapsed = dt) {
         startLevel(level+1)
         return update(0)
       }
+      choice = -1
       entrance = new T.Vector3(x,0,-s)
       rideTime = 0
       grounded = shadow.visible = target.visible = false
