@@ -438,7 +438,7 @@ function updatePurple(dt,lastY) {
       grounded = false
     } else if(grounded) {
       beast.visible = false
-      lives = Math.max(0,lives-2)
+      lives = Math.max(0,lives-1)
     }
   }
   if(Math.floor(before/10)!==Math.floor(purpleTime/10)) {
