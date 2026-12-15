@@ -116,21 +116,6 @@ sky.visible = false
 let cloudTime = 0
 const cloudTimer = document.querySelector('#cloudTimer')
 const cloudDuration = 1.5
-const monsters = []
-function addMonster(cloud,n) {
-  const body = new T.Group()
-  cloud.add(body)
-  body.position.set(n%2 ? -.74 : .74,.39,-5*n)
-  const color = n%2 ? 0xb44aff : 0x47cf65
-  oval(body,color,0,0,0,.43,.38,.38)
-  for(const side of [-1,1]) {
-    shape(body,new T.ConeGeometry(.1,.3,8),0xffbd29,side*.25,.36,0).rotation.z = -side*.36
-    oval(body,0xffffff,side*.15,.06,.32,.13,.14,.08)
-    oval(body,0x211638,side*.15,.06,.39,.066,.08,.04)
-    oval(body,0x392659,side*.21,-.3,.09,.16,.1,.18)
-  }
-  monsters.push(body)
-}
 function makeSky() {
   const path = []
   for(let n=0;n<=9;n++) {
@@ -140,7 +125,6 @@ function makeSky() {
     const width = n===0 || n===9 ? 4 : 2.8
     cloud.position.x = n===0 || n===9 ? 0 : .65*Math.sin(n*1.35)
     path.push([d-1.6,d+1.6,width,cloud])
-    if(n>0 && n<9) addMonster(cloud,n)
     box(cloud,0xfffaff,0,-.45,-d,width,.9,3.2,.43)
     for(let k=0;k<8;k++) {
       const angle = k*Math.PI/4
@@ -262,7 +246,9 @@ function showLives() {
   hearts.innerHTML = '♥'.repeat(lives)+'<span style="color:black">'+'♥'.repeat(total-lives)+'</span>'
 }
 let ghostTime = 0
-const ghosts = [0x91ecff,0xd3a4ff,0xff9ecb].map(color => {
+const ghostColors = [0x91ecff,0xd3a4ff,0xff9ecb]
+const ghosts = Array.from({length:courses[2].length-1},(_,n) => {
+  const color = ghostColors[n%ghostColors.length]
   const body = new T.Group()
   scene.add(body)
   box(body,color,0,0,0,.91,.85,.77,.32)
@@ -278,10 +264,11 @@ function resetGhosts() {
   ghostTime = 0
   lives = level===2 ? 4 : 3
   ghosts.forEach((g,n) => {
-    g.body.visible = level!==2 || n===0
+    g.body.visible = level===2 || n<3
     if(!g.body.visible) return
-    g.home = course[level===2 ? 4 : level ? 2+n*3 : 1+n]
-    g.body.position.set(center(g.home),.62,-g.home[0]-2)
+    g.home = course[level===2 ? (n || 4) : level ? 2+n*3 : 1+n]
+    g.body.position.set(center(g.home),.62,-(g.home[0]+g.home[1])/2)
+    if(level===2 && n===0) g.body.position.x += 1.5
     g.near = 0
   })
 }
@@ -291,7 +278,7 @@ function updateGhosts(dt,lastY) {
   for(const g of ghosts) {
     if(!g.body.visible) continue
     const p = g.body.position
-    const phase = ghostTime*1.6+g.home[0]
+    const phase = ghostTime*1.6+g.home[0]+(level===2 && g===ghosts[0] ? Math.PI : 0)
     const chase = Math.hypot(p.x-x,p.z+s)<5 && y>=0 && !won
     const tx = chase ? x : center(g.home)+Math.sin(phase)*.85
     const tz = chase ? -s-.58 : -(g.home[0]+g.home[1])/2+Math.cos(phase)*1.8
@@ -320,23 +307,6 @@ function updateGhosts(dt,lastY) {
   return lives===0
 }
 resetGhosts()
-function updateMonsters(lastY) {
-  for(const body of monsters) {
-    if(!body.visible || !body.parent.visible) continue
-    const p = body.position
-    p.y = .39+.04*Math.sin(motionTime*6+p.z)
-    if(Math.hypot(x-body.parent.position.x-p.x,s+p.z)>.64) continue
-    if(speed<0 && lastY>.75 && y<=.75) {
-      body.visible = false
-      y = .75
-      speed = 5
-      grounded = false
-    } else if(grounded) {
-      body.visible = false
-      lives--
-    }
-  }
-}
 function reset(i) {
   cloudTime = 0
   cloudTimer.hidden = true
@@ -359,7 +329,6 @@ function startLevel(index) {
   meadow.visible = level === 0
   volcano.visible = level === 1
   sky.visible = level === 2
-  if(sky.visible) for(const body of monsters) body.visible = true
   scene.background.set([0x89dcff,0x69223b,0x579cf6][level])
   scene.fog.color.set([0xadeaff,0xee5340,0xffdaee][level])
   untilShot = shotInterval
@@ -412,7 +381,6 @@ function update(dt, elapsed = dt) {
       won=true
     }
   }
-  if(level===2) updateMonsters(lastY)
   const onCloud = level===2 && grounded && i>0 && !won
   cloudTimer.hidden = !onCloud
   cloudTime = onCloud ? cloudTime+elapsed : 0
@@ -428,7 +396,7 @@ function update(dt, elapsed = dt) {
     reset(level===2 ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
     return update(0)
   }
-  if(lives===0 || updateGhosts(elapsed,lastY)) {
+  if(updateGhosts(elapsed,lastY)) {
     showLives()
     warning.textContent = 'Spróbuj jeszcze raz!'
     restartDelay = 1
