@@ -250,9 +250,18 @@ function makePurple() {
     box(pad,0x100e19,0,-.32,-d,3.4,.64,3.4,.15)
     box(pad,0xc357ff,0,-.35,-d,3.44,.1,3.44,.04)
     if(i===0 || i===15) continue
+    const spikeSide = i%3===0 ? (i%2 ? 1 : -1) : 0
+    pad.userData.spikeSide = spikeSide
+    if(spikeSide) {
+      box(pad,0xff3f46,spikeSide*1.35,.025,-d,.7,.05,3.4)
+      for(let j=-2;j<=2;j++) {
+        shape(pad,new T.ConeGeometry(.32,.85,8),0xffead3,spikeSide*1.35,.45,-d+j*.66)
+      }
+    }
     const beast = new T.Group()
     pad.add(beast)
-    beast.position.set(i%2 ? -.74 : .74,.46,-d)
+    beast.userData.home = new T.Vector3(i%2 ? -.74 : .74,.46,-d)
+    beast.position.copy(beast.userData.home)
     oval(beast,0x8422d9,0,0,0,.49,.46,.43)
     for(const side of [-1,1]) {
       shape(beast,new T.ConeGeometry(.15,.38,8),0xff8afe,side*.26,.4,0).rotation.z=-side*.45
@@ -399,10 +408,29 @@ function updatePurple(dt,lastY) {
     mist.rotation.y = purpleTime+i
     mist.material.opacity = .44*Math.sin(Math.PI*t)
   })
+  const pad = course[checkpoint][3]
+  if(grounded && (x-pad.position.x)*pad.userData.spikeSide>=1) {
+    lives = 0
+    info.textContent = 'Kolce!'
+    return
+  }
   for(const beast of beasts) {
     if(!beast.visible) continue
     const p = beast.position
-    if(Math.hypot(x-beast.parent.position.x-p.x,s+p.z)>.7) continue
+    const home = beast.userData.home
+    const side = beast.parent.userData.spikeSide
+    const localX = x-beast.parent.position.x
+    const chase = Math.abs(s+home.z)<2.2 && y>=0
+    const phase = purpleTime*2+home.z
+    const tx = T.MathUtils.clamp(chase ? localX : Math.sin(phase),
+      side===-1 ? -.5 : -1.15,side===1 ? .5 : 1.15)
+    const tz = home.z+(chase ? T.MathUtils.clamp(-s-home.z,-1,1) : .6*Math.cos(phase))
+    const step = Math.min(1,dt*(chase ? 2.4 : 1.55)/Math.max(.001,Math.hypot(tx-p.x,tz-p.z)))
+    p.x += (tx-p.x)*step
+    p.z += (tz-p.z)*step
+    p.y = .46+.07*Math.abs(Math.sin(phase*4))
+    beast.rotation.y = chase ? Math.atan2(localX-p.x,-s-p.z) : .4*Math.cos(phase)
+    if(Math.hypot(localX-p.x,s+p.z)>.7) continue
     if(lastY>.9 && y<=.9 && speed<0) {
       beast.visible = false
       speed = 5
@@ -526,7 +554,10 @@ function startLevel(index) {
   purple.visible = level === 3
   purpleTime = 0
   caught = strikeZone.visible = false
-  for(const beast of beasts) beast.visible = true
+  for(const beast of beasts) {
+    beast.visible = true
+    beast.position.copy(beast.userData.home)
+  }
   scene.background.set([0x89dcff,0x69223b,0x579cf6,0x4c157e][level])
   scene.fog.color.set([0xadeaff,0xee5340,0xffdaee,0xbb66e9][level])
   untilShot = shotInterval
