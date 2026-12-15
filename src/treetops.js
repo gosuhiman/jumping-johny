@@ -32,8 +32,9 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     const token = shape(platform,geometry,gold,0,h+.95,-a-1.5)
     token.material.emissive.set(0xff8000)
     boards.push({platform,token,side,h,d:a+1.5})
-    box(world,0x804830,side*4,h-1.3,-a-1.5,1.3,4,3.6,.15)
-    box(world,0x39263b,side*3.3,h-.27,-a-1.5,.1,.76,3.2)
+    const housing = box(world,0x804830,side*4,h-2,-a-1.5,1.6,4,3.6,.12)
+    surfaces.unshift({a:a-.3,b:a+3.3,h,width:1.6,platform:housing})
+    box(world,0x39263b,side*3.18,h-.42,-a-1.5,.1,.76,3.2)
   }
   function rope(a,b,h) {
     surfaces.push({a,b,h,width:.58,rope:true})
@@ -52,7 +53,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
     }
   }
   deck(-6,-2,0)
-  deck(-2,2,0)
+  const startDeck = deck(-2,2,0)
   plank(3.3,-.6,1)
   plank(7.6,-1.2,-1)
   stump(13.4,-1.8)
@@ -100,7 +101,7 @@ export function makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,
   function start() {
     world.visible = true
     x=d=y=vy=time=stars=0
-    standing=surfaces[1]
+    standing=surfaces.find(p=>p.platform===startDeck)
     climbing=unlocked=false
     gate.position.y=0
     key.visible=true
