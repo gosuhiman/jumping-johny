@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
-import { hero, dress, pulseEyes, plantMeadow, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
+import { hero, dress, pulseEyes, plantMeadow, makeClearing, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { makeAnimator } from './animation.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -477,11 +477,14 @@ volcano.visible = false
 scene.add(hero)
 const actor=makeAnimator(hero)
 const preview=new T.Group()
-scene.add(preview)
+const clearing=makeClearing()
+clearing.add(preview)
+scene.add(clearing)
 for(let i=0;i<4;i++) {
   const copy=cloneRig(hero)
   dress(copy,i)
   copy.position.x=(i-1.5)*1.95
+  prop(clearing,'Stump',copy.position.x,0,0).scale.set(.53,.18,.53)
   copy.rotation.y=Math.PI
   preview.add(copy)
 }
@@ -835,7 +838,8 @@ function newGame() {
   loot.visible=true
   startLevel(0)
   pick.hidden=false
-  preview.visible=true
+  clearing.visible=true
+  meadow.visible=false
   hero.visible=false
   hero.position.set(-.98,0,0)
   hero.rotation.set(0,Math.PI,0)
@@ -843,7 +847,8 @@ function newGame() {
 function chooseHero(index) {
   costume=index
   pick.hidden=true
-  preview.visible=false
+  clearing.visible=false
+  meadow.visible=true
   hero.visible=true
   dress(hero,index)
   actor.reset()
@@ -919,7 +924,7 @@ window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   simulate(dt,elapsed)
-  if(preview.visible) {
+  if(clearing.visible) {
     for(const mannequin of menuActors) mannequin.tick(dt)
   } else {
     if(won) actor.move('win')
@@ -929,7 +934,7 @@ function update(dt, elapsed = dt) {
 }
 function simulate(dt,elapsed) {
   if(!pick.hidden) {
-    camera.position.set(0,1.75,Math.max(4.4,8.5/camera.aspect))
+    camera.position.set(0,2.1,Math.max(4.6,8.5/camera.aspect))
     camera.lookAt(0,.94,0)
     return
   }

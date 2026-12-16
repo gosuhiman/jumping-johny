@@ -193,6 +193,38 @@ function scatter(parent,name,placements) {
   })
 }
 
+export function makeClearing() {
+  const clearing=new T.Group()
+  const ground=new T.Mesh(new T.PlaneGeometry(80,80),new T.MeshStandardMaterial({color:0x99db4c,map:grass}))
+  ground.rotation.x=-Math.PI/2
+  ground.position.y=-.32
+  ground.receiveShadow=true
+  clearing.add(ground)
+  const trees=[],flowers=[]
+  function plant(batch,x,z,size,tint) {
+    const transform=new T.Matrix4().makeRotationY(x+z)
+    transform.scale(new T.Vector3(size,size,size))
+    transform.setPosition(x,ground.position.y,z)
+    batch.push({transform,tint:new T.Color(tint)})
+  }
+  for(const side of [-1,1]) {
+    plant(trees,side*4.9,-1.35,1.3,0xffffff)
+    plant(trees,side*3.1,-5.7,.87,0xeaffba)
+    for(let i=0;i<16;i++) {
+      plant(trees,side*(1.9+i%8*3),-10-6*Math.floor(i/8)+Math.sin(i),1.2+.45*Math.sin(i*4+side),0xafffff)
+    }
+    for(let i=0;i<36;i++) {
+      plant(flowers,side*(.35+i%9*.85),-1.6-Math.floor(i/9)*1.5+.47*Math.sin(i),.66+.22*Math.cos(i),0xffffff)
+    }
+    for(const [x,z] of [[.16,.52],[1.8,.74],[2.12,.97],[3.86,.22],[4.12,-.14]]) {
+      plant(flowers,side*x,z,.65,0xffe6a1)
+    }
+  }
+  scatter(clearing,'Orchard',trees)
+  scatter(clearing,'Daisy',flowers)
+  return clearing
+}
+
 export function plantMeadow(meadow,ground) {
   ground.material.map=grass
   const trees=[],flowers=[]
