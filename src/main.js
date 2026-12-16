@@ -4,6 +4,7 @@ import { makeTeam } from './team.js'
 import { hero, dress, pulseEyes, plantMeadow, makeClearing, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { makeAnimator } from './animation.js'
+import { resolvePlatforms } from './platforms.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -464,6 +465,13 @@ const courses = [
   makeSky(),
   makePurple()
 ]
+const floors=courses.map((path,index)=>path.map(([a,b,width,platform],i)=>({
+  a,b,width,platform,i,h:0,thickness:[.44,.44,1,.66][index]
+})))
+floors[0].push({x:tree.position.x,a:11.5,b:19.65,h:0,width:3.8,thickness:8,tree:true})
+for(const [x,d,r] of stones) {
+  floors[1].push({x,a:d-r,b:d+r,h:0,width:2*r,round:true,thickness:6,stone:true})
+}
 let motionTime = 0
 function moveBeams(dt) {
   motionTime += dt
@@ -974,17 +982,18 @@ function simulate(dt,elapsed) {
   speed-=22*dt
   const lastY=y
   y+=speed*dt
-  const i=course.findIndex(beam => beam[3].visible && s>=beam[0] && s<=beam[1] && Math.abs(x-center(beam))<=beam[2]/2)
-  const stone=level===1 && stones.find(([sx,d,r])=>Math.hypot(x-sx,s-d)<=r)
+  const contact=resolvePlatforms(floors[level],x,s,lastY,y,speed)
+  ;({x,d:s,y,vy:speed}=contact)
+  const i=contact.floor?.i??-1
+  const stone=contact.floor?.stone
   alcove.visible=level===1 && x>7 && s>11
   const treeX=Math.abs(x-tree.position.x)
   const depth=s+tree.position.z
-  const inTree=level===0 && treeX<=1.9 && depth>=-1.7 && depth<=6.45
+  const inTree=contact.floor?.tree || (level===0 && treeX<=1.9 && depth>=-1.7 && depth<=6.45)
   foliage.visible=level!==0 || treeX>2.65 || depth< -2 || depth>7
   hollow.visible=inTree && depth>1.7
   door.visible=!hollow.visible
-  const overPlatform=i>=0 || !!stone || inTree
-  grounded=overPlatform && lastY>=0 && y<=0
+  grounded=!!contact.floor
   if(level<=1) guardHit(elapsed,lastY)
   if(grounded) {
     y=speed=0

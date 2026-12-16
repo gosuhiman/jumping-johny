@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { resolvePlatforms } from './platforms.js'
 import { makeAdventure } from './adventure.js'
 import { addBoards, canopy, leafCover, prop, wood } from './models.js'
 
@@ -81,7 +82,7 @@ function makeSide(context,parent,back,stage='forest') {
     boards.push({platform,token,side,h,d:a+1.5})
     const housing = box(world,0x93492c,side*4,h-1.98,-a-1.5,1.6,4,3.6,.12)
     wood(housing)
-    surfaces.unshift({a:a-.3,b:a+3.3,h,width:1.6,platform:housing})
+    surfaces.unshift({a:a-.3,b:a+3.3,h,width:1.6,platform:housing,thickness:4})
     box(world,0x39263b,side*3.18,h-.42,-a-1.5,.1,.76,3.2)
   }
   function rope(a,b,h) {
@@ -89,7 +90,7 @@ function makeSide(context,parent,back,stage='forest') {
     prop(world,'Cable',0,h-.13,-a).scale.z=(b-a)/5
   }
   function stump(d,h) {
-    surfaces.push({a:d-1.5,b:d+1.5,h,width:3,round:true})
+    surfaces.push({a:d-1.5,b:d+1.5,h,width:3,round:true,thickness:5})
     prop(world,'Stump',0,h,-d)
   }
   deck(-6,-2,0)
@@ -223,8 +224,8 @@ function makeSide(context,parent,back,stage='forest') {
       x+=dx*dt*4.8
       const prev=d
       d+=ds*dt*4.8
-      if(prev<24 && d>=23.65 && y<.4 && y>=-1.85 && Math.abs(x)<2) {
-        d=23.65
+      if(prev<24 && d>=23.55 && y<.4 && y>=-1.85 && Math.abs(x)<2) {
+        d=23.55
         if(ds>0 && Math.abs(x)<.85) climbing=true
       }
       if(!unlocked) d=Math.min(d,48.45)
@@ -239,17 +240,10 @@ function makeSide(context,parent,back,stage='forest') {
         climbing=false
       }
     }
-    const floor=surfaces.find(p=>{
-      if(p.platform?.visible===false) return false
-      if(d<p.a || d>p.b) return false
-      if(p.round) return Math.hypot(x,d-(p.a+p.b)/2)<=1.5
-      return Math.abs(x-(p.platform?.position.x||0))<=p.width/2
-    })
     standing=null
-    if(!climbing && floor && y<=floor.h && (oldY>=floor.h || vy===0)) {
-      standing=floor
-      y=floor.h
-      vy=0
+    if(!climbing) {
+      const fromY=vy===0 ? y : oldY
+      ;({x,d,y,vy,floor:standing}=resolvePlatforms(surfaces,x,d,fromY,y,vy))
     }
     if(extra && adventure.hazard(dt,x,d,y,standing) && !context.team.protected()) return 'forest'
     if(adventure?.away) return false
