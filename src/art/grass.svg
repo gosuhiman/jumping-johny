@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+  <rect width="512" height="512" fill="#eaf7d1"/>
+  <g fill="#d1ebb1">
+    <path d="M0 43Q200 117 313 65T512 43V212Q420 224 207 201T0 212"/>
+    <path d="M0 357Q87 311 243 380T512 357V416Q407 506 218 436T0 416"/>
+  </g>
+  <defs>
+    <path id="tuft" d="M0 0L-18 -14Q-7 -15 0 -7L0 -23Q7 -20 7 -6L22 -15L10 0"/>
+  </defs>
+  <g fill="#a5ce8c">
+    <use href="#tuft" x="50" y="151"/><use href="#tuft" x="222" y="314"/><use href="#tuft" x="400" y="120"/>
+    <use href="#tuft" x="296" y="62"/><use href="#tuft" x="134" y="435"/><use href="#tuft" x="457" y="414"/>
+  </g>
+  <g fill="#ffffcd">
+    <use href="#tuft" x="187" y="174"/><use href="#tuft" x="62" y="333"/><use href="#tuft" x="355" y="267"/>
+    <use href="#tuft" x="337" y="453"/><use href="#tuft" x="460" y="229"/>
+  </g>
+</svg>

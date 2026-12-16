@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
+import { hero, legs, dress, swingArms, plantMeadow, addBoards, wood, leafCover } from './models.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -68,19 +69,12 @@ const meadow = new T.Group()
 const volcano = new T.Group()
 scene.add(meadow,volcano)
 // Łąka i pagórki
-box(meadow,0x88d547,0,-8.5,-12,160,1,160)
-for (let i=0; i<85; i++) {
+plantMeadow(meadow,box(meadow,0x99db4c,0,-8.5,-12,160,1,160))
+for(let i=0;i<24;i++) {
   const x = (i%2 ? 1 : -1)*(6+Math.random()*34)
   const z = 10-Math.random()*60
-  const h = 2+Math.random()*5
-  box(meadow,0x935232,x,-7,z,0.6,3,0.6)
-  oval(meadow,i%2 ? 0x20ae71 : 0x5bc842,x,-6+h/3,z,h*.39,h*.68,h*.39)
-  oval(meadow,0x65ba45,x,-8,z,2.4,.08,2)
-  if(i<24) oval(meadow,0x56c796,x,-9,-38-i%4*5,9,10+i%9,8)
+  oval(meadow,0x56c796,x,-9,-38-i%4*5,9,10+i%9,8)
   if(i<14) oval(meadow,0xffffff,x,3+i%5,z,4,1,2)
-}
-for(let i=0;i<130;i++) {
-  oval(meadow,i%3 ? 0xa2e553 : 0xffec72,Math.random()*26-13,-8,6-Math.random()*38,.24,.14,.24)
 }
 
 const lava = box(volcano,0xff4810,0,-6.5,-25,160,1,160)
@@ -158,6 +152,11 @@ box(tree,0xffcf5a,0,2.25,-.36,3.2,.3,.22)
 const roof = shape(foliage,new T.ConeGeometry(3,1.6,4),0xe84e36,0,3.22,-1.9)
 roof.rotation.y=Math.PI/4
 oval(foliage,0x37ad48,0,2.35,-3.8,2.15,1.65,1.35)
+tree.traverse(part=>{
+  if(!part.isMesh || part===roof) return
+  if(part.parent===foliage) leafCover(part)
+  else wood(part)
+})
 const treeLoot = loot.clone()
 hollow.add(treeLoot)
 treeLoot.position.set(0,0,-5.5)
@@ -234,7 +233,8 @@ function makeCourse(track,count,planks) {
     const [a,b,w] = beam
     const count = 12
     const length = (b-a)/count
-    for(let n=0;n<count;n++) {
+    if(track===meadow) addBoards(platform,a,b,w)
+    else for(let n=0;n<count;n++) {
       const s = a+(n+.5)*length
       box(platform,planks[n%2],0,-.22,-s,w,.44,length+.001,.035)
       for(const side of [-1,1]) {
@@ -245,7 +245,13 @@ function makeCourse(track,count,planks) {
       box(platform,0x985032,0,-4.25,-s,.6,7.8,.6)
       box(platform,0x864432,0,-.55,-s,w,.24,.48)
     }
+    if(track===meadow) {
+      for(const part of platform.children) if(!part.isInstancedMesh) wood(part)
+    }
     box(platform,0x12bdbc,0,.01,-b+.25,w,.03,.35)
+    if(track===meadow) for(const side of [-1,1]) {
+      box(platform,0xfff4ce,side*.13,.032,-b+.25,.34,.02,.078).rotation.y=-side*.53
+    }
   })
   box(track,0xfff3dd,0,1.55,-finish,.12,3.1,.12)
   box(track,0xff3559,.78,2.55,-finish,1.5,.9,.09)
@@ -490,61 +496,11 @@ let level = 0
 let course = courses[level]
 volcano.visible = false
 
-const hero = new T.Group()
 scene.add(hero)
-const skin = 0xffac73
-const hair = 0x562b24
-box(hero,0xff512d,0,.68,0,.63,.66,.42,.14)
-box(hero,skin,0,1.29,0,.81,.76,.72,.24)
-box(hero,hair,0,1.57,.03,.88,.4,.79,.18)
-box(hero,hair,0,1.35,.27,.8,.42,.24,.1)
-box(hero,0x1261cf,0,.75,.3,.56,.64,.32,.12)
-box(hero,0x21bfff,0,.65,.47,.44,.28,.11,.05)
-box(hero,0xffdb36,0,.91,.47,.19,.12,.04,.02)
-const legs = []
-for(const side of [-1,1]) {
-  oval(hero,hair,side*.18,1.33,-.36,.047,.072,.036)
-  oval(hero,skin,side*.4,1.26,0,.085,.12,.1)
-  box(hero,0xff512d,side*.52,.85,0,.52,.21,.23,.09).rotation.z = -side*.24
-  oval(hero,skin,side*.81,.78,0,.13,.13,.13)
-  const leg = new T.Group()
-  hero.add(leg)
-  leg.position.set(side*.165,.43,0)
-  legs.push(leg)
-  box(leg,0x25376e,0,-.16,0,.25,.35,.27,.06)
-  box(leg,0xfff8dc,0,-.34,-.06,.28,.2,.44,.07)
-}
-const braids = new T.Group()
-hero.add(braids)
-for(const side of [-1,1]) {
-  oval(braids,hair,side*.44,1.35,.17,.19,.28,.18)
-  oval(braids,hair,side*.49,1.1,.23,.15,.21,.15)
-  oval(braids,0xffd21f,side*.48,1.23,.2,.17,.07,.17)
-}
-hero.traverse(part=>{
-  if(part.material) part.userData.original=part.material.color.getHex()
-})
-function dress(model,index) {
-  model.children[hero.children.indexOf(braids)].visible=index===1
-  model.traverse(part=>{
-    if(!part.material) return
-    const color=part.userData.original
-    const eye=color===hair && part.position.z<0
-    part.visible=index<2 || color!==hair || eye
-    part.material.color.set(index===3 || (index===2 && color!==skin)?0x080918:
-      index===1 && color===0xff512d?0x008e87:color)
-    if(eye) {
-      part.material.emissive.set(index===3?0x009dff:0)
-      part.scale.set(index===3?.105:.047,index===2?.036:.072,.036)
-      part.rotation.z=index===2?Math.sign(part.position.x)*.42:0
-    }
-  })
-}
 const preview=new T.Group()
 scene.add(preview)
 for(let i=0;i<4;i++) {
   const copy=hero.clone()
-  copy.traverse(part=>{ if(part.material) part.material=part.material.clone() })
   dress(copy,i)
   copy.position.x=(i-1.5)*1.95
   copy.rotation.y=Math.PI
@@ -1121,6 +1077,7 @@ renderer.setAnimationLoop(time => {
     })
   }
   previous=time
+  swingArms()
   followWithSun(hero.position)
   renderer.render(scene,camera)
   basketScreen.hidden=true

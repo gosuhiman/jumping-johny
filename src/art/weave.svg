@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="128">
+  <defs>
+    <pattern id="stitch" width="12" height="10" patternUnits="userSpaceOnUse">
+      <rect width="12" height="10" fill="#d9d4db"/>
+      <path d="M1 1L6 7L11 1" stroke="#fff9eb" stroke-width="3.5" fill="none"/>
+    </pattern>
+  </defs>
+  <rect width="256" height="128" fill="url(#stitch)"/>
+</svg>
