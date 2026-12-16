@@ -16,7 +16,10 @@ function bind(model,prefix) {
   }))
   const body=model.getObjectByName(prefix?'Shade':'Traveler')
   const rig={body,hips:bone('Hips'),spine:bone('Spine'),neck:bone('Neck'),limbs}
-  if(!prefix) return {...rig,pack:bone('Satchel'),braids:bone('Braids'),dress:bone('Dress')}
+  if(!prefix) {
+    const pack=bone('Satchel')
+    return {...rig,pack,packHeight:pack.position.y,braids:bone('Braids'),dress:bone('Dress')}
+  }
   return {...rig,cape:body.getObjectByName('Mantle'),
     mid:body.getObjectByName('CapeMid'),hem:body.getObjectByName('CapeHem')}
 }
@@ -134,7 +137,7 @@ function pose(rig,state) {
     rig.hem.rotation.set(.16*Math.sin(time*7-1.6)-.31*fall*air+.19*land,.11*Math.sin(time*4),-.22*turn)
   } else {
     rig.pack.rotation.x=-.042-.083*stride*(1+bounce)-.14*air
-    rig.pack.position.y=.86+.018*stride*Math.sin(2*tau*phase-.6)-.026*land
+    rig.pack.position.y=rig.packHeight+.018*stride*Math.sin(2*tau*phase-.6)-.026*land
     rig.dress.scale.set(1+.06*stride,1-.28*air-.22*stride-.41*slide-.27*land,1+.32*air+.18*stride)
     rig.dress.rotation.x=.16*slide+.06*stride
     rig.braids.rotation.x=-.05-.19*stride-.26*air+.062*Math.sin(time*6)

@@ -118,10 +118,10 @@ bead(hair,'Fringe',0x773923,-.095,1.82,.02,.2,.098,.093).rotation.z=-.56
 const blonde=group(head,'Blonde')
 const flax=0xffce56
 sculpt(blonde,'HoneyHair',flax,[
-  [1.12,.39,.33,0,.065],[1.23,.49,.42,0,.045],[1.47,.509,.436],
+  [1.21,.34,.29,0,.035],[1.31,.482,.408,0,.019],[1.47,.509,.436],
   [1.67,.445,.405],[1.8,.29,.298],[1.855,0,0]
 ],36,(p,a,k)=>{
-  p.y+=Math.max(0,-Math.cos(a))*.39*Math.max(0,1-k/2)
+  p.y+=Math.max(0,-Math.cos(a))*.3*Math.max(0,1-k/2)
 })
 bead(blonde,'HoneyHair',flax,.133,1.628,-.316,.337,.139,.142).rotation.z=-.42
 bead(blonde,'SunHair',0xffdf7c,.16,1.57,-.36,.274,.068,.084).rotation.z=-.39
@@ -163,11 +163,12 @@ for(const side of [-1,1]) {
     bead(tail,'Ribbon',0xeb4972,.062*n,.062,-.14,.074,.054,.032).rotation.z=.51*n
   }
   bead(tail,'SunHair',0xffdf7c,0,.044,-.177,.039,.039,.026)
-  seam(hero,'Strap',navy,.044,[[s*.21,.48,-.17],[s*.23,.81,-.175],[s*.21,.935,.025],[s*.21,.68,.26]])
-  bead(hero,'Trim',gold,s*.226,.695,-.24,.058,.043,.018)
-  bead(hero,'Strap',navy,s*.226,.695,-.257,.032,.016,.008)
+  const strap=group(hero,s<0?'StrapL':'StrapR')
+  seam(strap,'Strap',navy,.044,[[s*.21,.48,-.17],[s*.23,.81,-.175],[s*.21,.935,.025],[s*.21,.68,.26]])
+  bead(strap,'Trim',gold,s*.226,.695,-.24,.058,.043,.018)
+  bead(strap,'Strap',navy,s*.226,.695,-.257,.032,.016,.008)
   seam(hero,'Cord',cream,.012,[[s*.105,.925,-.219],[s*.086,.837,-.209],[s*.102,.758,-.229]])
-  bead(hero,'Trim',gold,s*.102,.754,-.23,.019,.032,.019)
+  bead(strap,'Trim',gold,s*.102,.754,-.23,.019,.032,.019)
   const arm=joint(hero,s<0?'ArmL':'ArmR',s*.29,.856,0)
   arm.rotation.z=s*.57
   sculpt(arm,'Jacket',cloth,[[-.366,0,0],[-.34,.115,.118],[-.18,.124,.135],[-.02,.134,.142],[.075,.086,.084],[.1,0,0]],16)

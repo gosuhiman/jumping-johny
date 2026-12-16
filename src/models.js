@@ -166,6 +166,9 @@ export function dress(model,index) {
   model.getObjectByName('Hair').visible=index===0
   model.getObjectByName('Blonde').visible=index===1
   model.getObjectByName('Dress').visible=index===1
+  for(const name of ['StrapL','StrapR']) model.getObjectByName(name).visible=index!==1
+  const pack=model.getObjectByName('Satchel')
+  pack.scale.setScalar(index===1?.79:1)
   for(const name of ['Mohawk','CuffL','CuffR']) model.getObjectByName(name).visible=index===2
   traveler.traverse(part=>{
     if(part.material?.name==='Brow') {
