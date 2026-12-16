@@ -208,7 +208,7 @@ export function dress(model,index) {
 }
 
 // Keep the collision and motion groups in the game. Batch repeated artwork inside them.
-function scatter(parent,name,placements) {
+export function scatter(parent,name,placements) {
   const source=grove.scene.getObjectByName(name)
   source.updateMatrixWorld(true)
   source.traverse(part=>{

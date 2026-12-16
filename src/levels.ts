@@ -12,7 +12,7 @@ type Course = Level & {
   fog: number
   thickness: number
   motion: 'still' | 'swing' | 'drift'
-  exit: 'direct' | 'slide' | 'question'
+  exit: 'direct' | 'slide'
 }
 
 // Keys are stable save / multiplayer identifiers, independent of display order.
@@ -24,7 +24,7 @@ export const courses: Record<CourseId,Course> = {
   sky: {title:'3 · Niebo · Chmurki', shortcut:'KeyP', public:false, next:'purple',
     background:0x579cf6, fog:0xffdaee, thickness:1, motion:'drift', exit:'slide'},
   purple: {title:'4 · Kraina macek', shortcut:'KeyY', public:false, next:'forest',
-    background:0x4c157e, fog:0xbb66e9, thickness:.66, motion:'drift', exit:'question'}
+    background:0x4c157e, fog:0xbb66e9, thickness:.66, motion:'drift', exit:'direct'}
 }
 
 export const stages: Record<StageId,Level & {blinking:number, beat:number, width:number}> = {
@@ -34,6 +34,17 @@ export const stages: Record<StageId,Level & {blinking:number, beat:number, width
 }
 
 export const levels={...courses,...stages}
+
+// Each playable level has a location in the overhead archipelago.
+export const islands: Record<LevelId,[x:number,z:number,color:number,label:string]> = {
+  meadow:[-10,3.1,0x91ce42,'Łąka'],
+  lava:[-3.6,4.6,0xff661e,'Lawa'],
+  sky:[3.2,3.5,0xbfeaff,'Niebo'],
+  purple:[9.6,1,0x8140bc,'Kraina Macek'],
+  forest:[5.6,-5.1,0x58ae55,stages.forest.title],
+  sea:[-1.6,-3.6,0xffd489,stages.sea.title],
+  acid:[-8.6,-4.6,0x96ed23,stages.acid.title]
+}
 
 export function shortcut(code:string,preview:boolean) {
   return (Object.keys(levels) as LevelId[]).find(id=>

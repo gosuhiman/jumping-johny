@@ -1,4 +1,6 @@
 import { makeSlide } from './slide.js'
+import { makeWorldMap } from './worldMap.js'
+import { makeTransitions } from './transitions.ts'
 import { makeEffects } from './effects.ts'
 import { houseWall, makeHouseFade } from './house.ts'
 import * as T from 'three'
@@ -643,7 +645,7 @@ const team=makeTeam(scene,preview,()=>{
   if(!basketMode) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))
 })
 const treetops = makeTreetops({scene,box,oval,shape,hero,actor,camera,info,warning,team,
-  effects,award:collectTreasure})
+  effects,award:collectTreasure,changeScreen})
 function startTreetops(atHoney=false,stage='forest') {
   resetStage(stage)
   for(const g of ghosts) g.body.visible=false
@@ -651,16 +653,22 @@ function startTreetops(atHoney=false,stage='forest') {
   treetops.start(atHoney,stage)
   showPoints()
 }
-const nextStage = document.querySelector('#nextStage')
-function chooseStage(yes) {
-  if(nextStage.hidden) return
-  nextStage.hidden = true
+const transition=makeTransitions()
+const curtain=document.querySelector('#curtain')
+let worldMap
+function changeScreen(change,journey) {
   keys.clear()
-  if(yes) startLevel(courseSpecs[level].next)
-  else info.textContent = 'Brawo! Koniec gry 🏆'
+  transition.start(()=>{
+    change()
+    if(!basketMode) simulate(0,0)
+  },journey)
 }
-document.querySelector('#yes').onclick = () => chooseStage(true)
-document.querySelector('#no').onclick = () => chooseStage(false)
+function advance(next) {
+  changeScreen(()=>startLevel(next),()=>{
+    worldMap??=makeWorldMap()
+    worldMap.begin(level,next,costume)
+  })
+}
 function resetStage(id) {
   effects.clear()
   celebration=null
@@ -670,7 +678,7 @@ function resetStage(id) {
   slide.cancel()
   won=caught=target.visible=strikeZone.visible=hit=false
   keys.clear()
-  nextStage.hidden=cloudTimer.hidden=true
+  cloudTimer.hidden=true
   warning.textContent=''
   restartDelay=yaw=motionTime=purpleTime=protection=0
   untilShot=shotInterval
@@ -698,7 +706,7 @@ function startLevel(id) {
 let yaw = 0
 window.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('mousemove',e=>{
-  if((e.buttons & 2) && !clearing.visible && !celebration && !slide.active && !won) yaw -= e.movementX*.006
+  if((e.buttons & 2) && !transition.active && !clearing.visible && !celebration && !slide.active && !won) yaw -= e.movementX*.006
 })
 const localPreview = import.meta.env.DEV && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)
 const slide=makeSlide({sky,shape,hero,actor,camera,info,pressed})
@@ -724,13 +732,8 @@ function celebrate(dt) {
   if(t<1) return
   const next=celebration.next
   celebration=null
-  if(next) {
-    startLevel(next)
-    simulate(0,0)
-  } else {
-    won=true
-    if(courseSpecs[level]?.exit==='question') nextStage.hidden=false
-  }
+  if(next) advance(next)
+  else won=true
 }
 function newGame() {
   if(selection) resetPreview()
@@ -747,7 +750,7 @@ function newGame() {
   hero.rotation.set(0,Math.PI,0)
 }
 function chooseHero(index) {
-  if(selection) return
+  if(selection || transition.active) return
   costume=index
   pick.hidden=true
   keys.clear()
@@ -778,20 +781,26 @@ let ready=false
 newGame()
 document.querySelector('#skyShortcut').hidden = !localPreview
 window.addEventListener('keydown', e => {
-  if(e.repeat) return
+  if(e.repeat || transition.active) return
   if(ready && (e.code==='KeyL' || basketMode)) {
     if(e.code==='KeyL' || e.code==='KeyI' || e.code==='Escape') {
-      basketMode=e.code==='KeyL' && !basketMode
-      basketScreen.hidden=!basketMode
-      basketScreen.querySelector('p').textContent='★ 0'
       keys.clear()
+      transition.start(()=>{
+        basketMode=e.code==='KeyL' && !basketMode
+        basketScreen.hidden=!basketMode
+        basketScreen.querySelector('p').textContent='★ 0'
+      })
     }
     return
   }
-  if(e.code==='KeyB') return newGame()
+  if(e.code==='KeyB') return changeScreen(newGame)
   if(selection) {
     if(!['KeyW','KeyA','KeyS','KeyD','Space','KeyT','KeyR','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return
-    enterGame()
+    return changeScreen(()=>{
+      enterGame()
+      const id=shortcut(e.code,localPreview)
+      if(id) startLevel(id)
+    })
   }
   if(!pick.hidden) {
     const index=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code)
@@ -799,8 +808,10 @@ window.addEventListener('keydown', e => {
     if(e.code==='KeyJ') chooseHero(1)
     if(e.code==='KeyT') {
       chooseHero(0)
-      enterGame()
-      startTreetops(false,'sea')
+      changeScreen(()=>{
+        enterGame()
+        startLevel('sea')
+      })
     }
     return
   }
@@ -808,16 +819,12 @@ window.addEventListener('keydown', e => {
   if(e.code==='KeyG') return team.toggle()
   if(e.code==='KeyH') return team.help()
   if(team.relay(e.code,true)) return
-  if(!nextStage.hidden && (e.code==='KeyA'||e.code==='KeyN')) {
-    chooseStage(e.code==='KeyA')
-    return
-  }
   keys.add(e.code)
   const destination=shortcut(e.code,localPreview)
-  if(destination) return startLevel(destination)
+  if(destination) return changeScreen(()=>startLevel(destination))
   if(celebration) return
   if(e.code==='KeyO' && treetops.world.visible) treetops.boat()
-  if(localPreview && e.code==='KeyU') startTreetops(true)
+  if(localPreview && e.code==='KeyU') return changeScreen(()=>startTreetops(true))
   if(e.code==='KeyI' && points>=5 && !boosted && !won && !treetops.world.visible &&
      !restartDelay && !caught && !slide.active) {
     points-=5
@@ -839,6 +846,13 @@ window.addEventListener('keyup', e => {
 })
 window.addEventListener('blur', () => keys.clear())
 function update(dt, elapsed = dt) {
+  if(transition.active) {
+    transition.tick(elapsed)
+    curtain.style.opacity=transition.opacity
+    document.body.classList.toggle('travel',transition.onMap)
+    if(transition.onMap) worldMap.update(transition.mapTime,dt,camera.aspect)
+    return
+  }
   if(selection) {
     selection.age+=dt
     const t=Math.min(1,selection.age/.55)
@@ -847,7 +861,7 @@ function update(dt, elapsed = dt) {
     const heading=[.32*swing,turn,-.56*swing,-turn][costume]
     selection.model.position.y=[.43,.34,.23,.55][costume]*4*t*(1-t)
     menuActors[costume].move('win',0,0,0,.14*swing,Math.PI+heading)
-    if(t===1) enterGame()
+    if(t===1) changeScreen(enterGame)
   }
   simulate(dt,elapsed)
   if(clearing.visible) {
@@ -870,7 +884,7 @@ function simulate(dt,elapsed) {
   if(won) return
   if(caught) {
     purpleTime += elapsed
-    if(purpleTime%10>=3.7) startLevel('sky')
+    if(purpleTime%10>=3.7) changeScreen(()=>startLevel('sky'))
     return
   }
   if(slide.active) {
@@ -880,8 +894,7 @@ function simulate(dt,elapsed) {
   if(restartDelay>0) {
     restartDelay -= elapsed
     if(restartDelay>0) return
-    startLevel(level)
-    return simulate(0,0)
+    return changeScreen(()=>startLevel(level))
   }
   const right = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
   const forward = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
@@ -889,7 +902,7 @@ function simulate(dt,elapsed) {
   const ds = forward*Math.cos(yaw)+right*Math.sin(yaw)
   if(treetops.world.visible) {
     const result=treetops.update(dt,dx,ds,yaw)
-    if(result==='forest') startLevel(result)
+    if(result==='forest') changeScreen(()=>startLevel(result))
     else if(result) finish(result===true?null:result)
     return
   }
@@ -928,7 +941,7 @@ function simulate(dt,elapsed) {
         return slide.begin(x,s)
       }
       hero.position.set(x,y,-s)
-      return finish(courseSpecs[level].exit==='question'?null:courseSpecs[level].next)
+      return finish(courseSpecs[level].next)
     }
   }
   const onCloud = level==='sky' && grounded && i>0 && !won
@@ -958,8 +971,7 @@ function simulate(dt,elapsed) {
   }
   const struck = updateLaser(elapsed)
   if(struck || y < -5) {
-    reset(level==='sky' ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
-    return simulate(0,0)
+    return changeScreen(()=>reset(level==='sky' ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2)))
   }
   if(lives===0 || updateGhosts(elapsed,lastY)) {
     showLives()
@@ -986,7 +998,7 @@ function simulate(dt,elapsed) {
 }
 let previous=performance.now()
 function frame(time) {
-  if(basketMode) {
+  if(basketMode && !transition.active) {
     previous=time
     return
   }
@@ -1004,9 +1016,11 @@ function frame(time) {
   previous=time
   pulseEyes(time/1000)
   followWithSun(hero.position)
-  renderer.render(scene,camera)
+  if(transition.onMap) renderer.render(worldMap.scene,worldMap.camera)
+  else renderer.render(scene,camera)
   if(!ready) {
     ready=true
+    curtain.animate([{opacity:1},{opacity:0}],{duration:210})
     basketScreen.dispatchEvent(new Event('ready'))
   }
 }

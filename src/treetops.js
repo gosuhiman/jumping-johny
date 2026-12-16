@@ -28,7 +28,10 @@ export function makeTreetops(context) {
   function update(dt,dx,ds,yaw) {
     if(flip>0) {
       flip=Math.min(1,flip+dt/1.4)
-      if(flip>=.5 && !back) enter(true)
+      if(flip>=.5 && !back) {
+        context.changeScreen(()=>enter(true))
+        return false
+      }
       current.update(0,0,0,yaw)
       context.camera.rotateZ(Math.PI*(T.MathUtils.smoothstep(flip,0,1)-Number(back)))
       context.warning.textContent='Miodowy obrót!'
@@ -249,7 +252,7 @@ function makeSide(context,parent,back,stage='forest') {
     if(extra && adventure.hazard(dt,x,d,y,standing) && !context.team.protected()) return 'forest'
     if(adventure?.away) return false
     if(y < (extra?-5:-7)) {
-      start(false,true)
+      context.changeScreen(()=>start(false,true))
       return false
     }
     for(const b of boards) {

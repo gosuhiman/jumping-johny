@@ -11,6 +11,8 @@ Użyj Node 22.13+ lub nowszej linii LTS i `npm ci`. Gra działa w przeglądarce 
 
 ## Jak dodać poziom
 
+Wpis w `islands` w pliku `src/levels.ts` ustala położenie, kolor i nazwę wyspy. Dodaj dekoracje w `landscape` w `src/worldMap.js`. Mosty powstają automatycznie na podstawie `next`. Zegar przejść w `src/transitions.ts` zatrzymuje symulację na czas podróży i przełącza sceny przy pełnym wygaszeniu.
+
 1. W `src/levels.ts` wybierz rodzinę. Prosta trasa z punktami odrodzenia to `courses`. Trasa z wysokościami, liną i wspinaniem to `stages`. Dodaj identyfikator, opis, skrót i następnik. Zmień też pole `next` poprzednika. Test przechodzi cały łańcuch od łąki i wykrywa cykle, osierocone poziomy i powtórzone skróty.
 2. Przy prostej trasie zarejestruj grupę Three.js w `tracks` i wynik konstruktora w `routes` w `main.js`. Pierwsza i ostatnia powierzchnia są odpowiednio startem i metą. Dobierz duchom istniejące platformy. Przy trasie wielopoziomowej `treetops.js` tworzy i zapamiętuje mapę przy pierwszym wejściu. Obecne odnogi Morze i Kwas współdzielą układ. Przed kolejną odnogą wydziel jej reguły z `adventure.js`, gdzie dziś każda odmiana poza morzem dziedziczy kwas.
 3. Model i kolizję umieść względem tego samego obiektu `platform`. Oś trasy rośnie w kierunku ujemnego Z. W `Surface` przedział `a…b` opisuje odległość od startu, `h` to wierzch, `width` to pełna szerokość. Wysokość postaci jest mierzona od stóp. `platforms.ts` korzysta z aktualnego położenia i widoczności. Przesuń stojącego gracza o przesunięcie podłoża przed ruchem własnym.
