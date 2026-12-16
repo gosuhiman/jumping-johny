@@ -167,7 +167,8 @@ const outfits=[0,1,2].map(index=>{
     if(!part.isMesh || palette.has(part.material.name)) return
     const m=part.material.clone()
     if(index===1 && ['Jacket','Hood'].includes(m.name)) m.color.set(0x009d96)
-    if(index===2 && !['Skin','Blush','Nose','Eyes','Glint','Brow','Ear','Iris','Freckle'].includes(m.name)) {
+    if(index===2 && !['Skin','Blush','Nose','Eyes','Glint','Brow','Ear','Iris','Freckle',
+      'Scarlet','Crimson','Leather','Steel'].includes(m.name)) {
       m.color.set(['Sole','Zip','Trim','Piping'].includes(m.name)?0x38415b:0x101324)
     }
     palette.set(m.name,m)
@@ -182,6 +183,7 @@ export function dress(model,index) {
   if(index===3) return
   model.getObjectByName('Hair').visible=index<2
   model.getObjectByName('Braids').visible=index===1
+  for(const name of ['Mohawk','CuffL','CuffR']) model.getObjectByName(name).visible=index===2
   traveler.traverse(part=>{
     if(!part.isMesh) return
     part.material=outfits[index].get(part.material.name)

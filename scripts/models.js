@@ -115,6 +115,19 @@ for(let i=-1;i<=1;i++) {
 }
 bead(hair,'Fringe',0x773923,-.095,1.82,.02,.2,.098,.093).rotation.z=-.56
 const braids=group(head,'Braids')
+const mohawk=group(head,'Mohawk',0,1.34,0)
+const locks=[.23,.33,.41,.388,.34,.29,.23,.17]
+for(const [i,length] of locks.entries()) {
+  const lock=group(mohawk,'Lock'+i)
+  lock.rotation.x=-.89+i*.342
+  const bright=i%2===0
+  sculpt(lock,bright?'Scarlet':'Crimson',bright?0xff3220:0xc6102c,[
+    [.31,0,0],[.354,.096,.105],[.403,.112,.102],
+    [.39+length*.46,.088,.079,0,.018],
+    [.39+length*.8,.041,.039,0,.066],[.39+length,0,0,0,.092]
+  ],12)
+}
+const stud=new T.ConeGeometry(.047,.128,10)
 const face=group(head,'Expression')
 seam(face,'Smile',0x842f2a,.014,[[-.079,1.17,-.37],[0,1.144,-.377],[.079,1.17,-.37]])
 bead(face,'Nose',0xff905c,0,1.236,-.386,.046,.032,.029)
@@ -146,6 +159,18 @@ for(const side of [-1,1]) {
   sculpt(arm,'Jacket',cloth,[[-.366,0,0],[-.34,.115,.118],[-.18,.124,.135],[-.02,.134,.142],[.075,.086,.084],[.1,0,0]],16)
   bead(arm,'Trim',gold,0,-.326,0,.124,.06,.124)
   bead(arm,'Piping',cream,0,-.269,0,.124,.023,.127)
+  const cuff=group(arm,s<0?'CuffL':'CuffR',0,-.313,0)
+  sculpt(cuff,'Leather',0x261d28,[
+    [-.073,.115,.115],[-.061,.146,.146],[.061,.146,.146],[.073,.115,.115]
+  ],16)
+  for(let i=0;i<8;i++) {
+    const socket=group(cuff,'Rivet'+(s<0?'L':'R')+i)
+    socket.rotation.y=i*Math.PI/4
+    const spike=mesh(socket,stud,'Steel',0xe4ecff,0,0,.201)
+    spike.rotation.x=Math.PI/2
+    spike.material.metalness=.32
+    spike.material.roughness=.28
+  }
   bead(arm,'Skin',skin,0,-.427,-.015,.12,.136,.115)
   bead(arm,'Skin',skin,-s*.047,-.407,-.105,.056,.069,.061)
   const leg=group(hero,s<0?'LegL':'LegR',s*.164,.425,0)
