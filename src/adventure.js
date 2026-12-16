@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { prop, liquid, stoneCover, wood } from './models.js'
 
 export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warning,award},world,stage) {
   const sea=stage==='sea'
@@ -8,6 +9,7 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
     return object
   }
   const water=box(world,sea?0x009dc8:0x68ce12,0,-5.3,-36,240,.6,250)
+  liquid(water,sea?29:38,stage)
   const ripples=[]
   for(let i=0;i<130;i++) {
     const x=35*Math.sin(i*81)
@@ -16,9 +18,9 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
   }
   const cabin=group()
   const roof=group()
-  const chest=group()
-  const boat=group()
-  const bottle=group()
+  const chest=prop(world,'Treasure')
+  const boat=sea?prop(world,'Speedboat'):group()
+  const bottle=sea?prop(world,'Potion'):group()
   const mark=group()
   const islandX=sea?16:-24
   const islandD=sea?32:8
@@ -35,32 +37,17 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
     }
   }
   for(let i=0;i<4;i++) box(roof,sea?0xd64536:0x664bb0,0,2.7+i*.35,0,5-i, .4,5-i,.1)
-  box(chest,0x853713,0,.4,0,1.35,.8,.85,.1)
-  box(chest,0xffbb19,0,.84,0,1.45,.24,.92,.07)
-  box(chest,0xffea65,0,.5,.46,.3,.38,.1)
-  oval(chest,0xffcf00,0,1.4,0,.29,.29,.09).material.emissive.set(0xff9a00)
+  cabin.children.forEach(stoneCover)
+  roof.children.forEach(wood)
   if(sea) {
-    shape(world,new T.CylinderGeometry(6,7,1.5,48),0xffd789,islandX,ground-.75,-islandD)
+    prop(world,'Island',islandX,ground,-islandD)
     for(const side of [-1,1]) {
-      const px=islandX+side*3.7
-      box(world,0x964b1d,px,ground+2,-34,.44,4,.44)
-      for(let i=0;i<6;i++) {
-        const a=i*Math.PI/3
-        oval(world,0x219647,px+Math.cos(a),ground+4,-34+Math.sin(a),1.6,.24,.5).rotation.y=-a
-      }
-      oval(boat,0xff4729,side*.67,.32,0,.26,.33,1.6)
-      box(boat,0xffffff,side*.66,.53,0,.31,.13,2.3,.06)
+      prop(world,'Palm',islandX+side*3.7,ground,-34).rotation.y=side*1.7
     }
-    oval(boat,0xffffff,0,.16,0,.88,.36,1.78)
-    oval(boat,0xffbd22,0,.45,-1,.74,.24,.84)
-    box(boat,0x22334b,0,.41,1.55,.47,.89,.53,.1)
-    oval(bottle,0x9b21ff,0,0,0,.36,.4,.36).material.emissive.set(0xb900ff)
-    box(bottle,0x8dfcff,0,.37,0,.32,.36,.32,.06)
-    box(bottle,0xffad33,0,.6,0,.35,.15,.35)
     bottle.position.set(-8,.1,-26)
     for(let i=0;i<4;i++) oval(world,0x84faff,-5.7-i*.38,1.39-i*.19,-26,.09,.09,.09)
   } else {
-    box(world,0x745a95,islandX,ground-.3,-islandD+1,6,.6,8)
+    stoneCover(box(world,0x745a95,islandX,ground-.3,-islandD+1,6,.6,8))
     for(const side of [-1,1]) {
       box(mark,0xfffce0,3,-4.88,0,.44,.12,3.2).rotation.y=side*.785
     }
@@ -96,6 +83,7 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
   function hazard(dt,x,d,y,standing) {
     clock+=dt
     hint=''
+    water.material.map.offset.y=clock*.038
     water.position.y=-5.3+.04*Math.sin(clock*3)
     ripples.forEach((p,i)=>p.position.y=-5+.1*Math.sin(clock*3+i))
     if(sea) {
@@ -129,13 +117,15 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
         a.next+=a.period
         if(Math.hypot(x-p.x,d+p.z)<1.15) return true
       } else {
-        a.burst.visible=left>a.period-.38
+        a.burst.visible=a.next>a.period && left>a.period-.38
         if(a.ring.visible) hint=(a.laser?'Laser! ':'Kwas! ')+Math.ceil(left)+' s'
       }
     }
     return false
   }
   function travel(dt,dx,ds,yaw) {
+    clock+=dt
+    water.material.map.offset.y=clock*.038
     if(returning) {
       returning=boat.visible=false
       mode=''
@@ -153,7 +143,10 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
       boat.position.set(p.x,-5,p.z)
       boat.rotation.y=yaw
       p.y=-4.5
-      if(radius<=6) mode='island'
+      if(radius<=6) {
+        mode='island'
+        boat.position.set(islandX+8.5*x/radius,-5,-islandD+8.5*z/radius)
+      }
     }
     if(mode!=='boat') {
       const inside=sea?radius<6:Math.abs(x)<2.8 && z<4.8 && z>-2.8

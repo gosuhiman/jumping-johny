@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
-import { hero, legs, dress, swingArms, plantMeadow, addBoards, wood, leafCover } from './models.js'
+import { hero, legs, dress, swingArms, plantMeadow, addBoards, wood, leafCover, prop, liquid } from './models.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -74,16 +74,15 @@ for(let i=0;i<24;i++) {
   const x = (i%2 ? 1 : -1)*(6+Math.random()*34)
   const z = 10-Math.random()*60
   oval(meadow,0x56c796,x,-9,-38-i%4*5,9,10+i%9,8)
-  if(i<14) oval(meadow,0xffffff,x,3+i%5,z,4,1,2)
+  if(i<14) prop(meadow,'Cumulus',x,3+i%5,z).scale.set(4,1.4,2)
 }
 
 const lava = box(volcano,0xff4810,0,-6.5,-25,160,1,160)
-lava.material.emissive.set(0xff4200)
+liquid(lava,24,'magma')
 const embers = []
 for(let i=0;i<225;i++) {
   const x = Math.random()*44-22
   const z = 8-Math.random()*110
-  oval(volcano,i%2 ? 0xffac00 : 0xffe750,x,-6,z,1.4,.09,.38)
   if (i<65) {
     const spark = oval(volcano,0xffdd52,x*.5,-5,z,.06,.12,.06)
     spark.material.emissive.set(0xff9900)
@@ -91,7 +90,8 @@ for(let i=0;i<225;i++) {
   }
   if(Math.abs(x)>5 && !(x>0 && x<18 && z>-33)) {
     const h = 2+Math.random()*11
-    const rock = shape(volcano,new T.CylinderGeometry(1,2,h,6),i%2 ? 0x392239 : 0x542639,x,-6+h/2,z)
+    const rock=prop(volcano,'Basalt',x,-6,z)
+    rock.scale.set(1.16,h,1.16)
     rock.rotation.z = .15*Math.sin(i)
   }
 }
@@ -101,13 +101,13 @@ const stones = [[3.5,1,1.35],[6.7,1.6,1.35],[9.1,4,1.4],[10,7.3,1.3],
   [13,22.5,2.1],[10,24.7,1.35],[6.7,25.6,1.35],[3.5,26,1.4]]
 for(const [sx,d,h] of [[4.5,5,6],[4.6,8,7],[4.5,11,5],[4.4,14,7],
   [4.6,17,5],[5,20,7],[7.8,20,6],[15.9,13,6],[16.4,16,5],[16.5,20,7]]) {
-  const pillar = shape(volcano,new T.CylinderGeometry(1.7,2.2,h+6,7),0x49243e,sx,h/2-3,-d)
+  const pillar=prop(volcano,'Basalt',sx,-6,-d)
+  pillar.scale.set(1.7,h+6,1.7)
   pillar.rotation.y=d
 }
 for(const [sx,d,r] of stones) {
-  shape(volcano,new T.CylinderGeometry(r,r+.6,5.82,12),0x43304e,sx,-3.09,-d)
-  shape(volcano,new T.CylinderGeometry(r,r,.18,12),0xb595a5,sx,-.09,-d)
-  shape(volcano,new T.TorusGeometry(r*.83,.04,6,28),0x704056,sx,.02,-d).rotation.x=Math.PI/2
+  prop(volcano,'Basalt',sx,-6,-d).scale.set(r*.96,5.77,r*.96)
+  prop(volcano,'SteppingStone',sx,0,-d).scale.set(r,1,r)
 }
 const loot = new T.Group()
 const alcove = new T.Group()
@@ -164,16 +164,12 @@ treeLoot.scale.setScalar(.78)
 const guards = []
 function guardTreasure(pile) {
   for(const side of [-1,1]) {
-    const body = new T.Group()
-    pile.add(body)
-    body.position.set(side*.68,.53,.85)
-    oval(body,0x3c2061,0,0,0,.49,.5,.46)
-    for(const dir of [-1,1]) {
-      oval(body,0xffdb46,dir*.17,.05,.42,.13,.12,.08)
-      oval(body,0x180b31,dir*.17,.05,.5,.055,.075,.025)
-      oval(body,0xed663e,dir*.45,-.04,.21,.17,.17,.17)
-      shape(body,new T.ConeGeometry(.14,.37,8),0xffbd30,dir*.21,.48,0)
-    }
+    const body=prop(pile,'Imp',side*.68,.53,.85)
+    body.traverse(part=>{
+      if(!['Plum','Horn'].includes(part.material?.name)) return
+      part.material=part.material.clone()
+      part.material.color.set(part.material.name==='Plum'?0x3c2061:0xffbd30)
+    })
     guards.push({pile,body,side})
   }
 }
@@ -219,7 +215,7 @@ function showPoints() {
 function center(beam) {
   return beam[3].position.x
 }
-function makeCourse(track,count,planks) {
+function makeCourse(track,count) {
   const finish = 6+7*count
   const course = [[-2,2,4]]
   for(let n=0;n<count;n++) {
@@ -231,15 +227,9 @@ function makeCourse(track,count,planks) {
     track.add(platform)
     beam.push(platform)
     const [a,b,w] = beam
-    const count = 12
-    const length = (b-a)/count
-    if(track===meadow) addBoards(platform,a,b,w)
-    else for(let n=0;n<count;n++) {
-      const s = a+(n+.5)*length
-      box(platform,planks[n%2],0,-.22,-s,w,.44,length+.001,.035)
-      for(const side of [-1,1]) {
-        box(platform,0xffdb86,side*(w/2-.09),.005,-s,.12,.012,length)
-      }
+    addBoards(platform,a,b,w,0,12,track===volcano)
+    if(track===volcano) for(const side of [-1,1]) {
+      box(platform,0xffbb60,side*(w/2-.09),.005,-(a+b)/2,.077,.012,b-a)
     }
     for(const s of [a+.4,b-.4]) {
       box(platform,0x985032,0,-4.25,-s,.6,7.8,.6)
@@ -253,9 +243,7 @@ function makeCourse(track,count,planks) {
       box(platform,0xfff4ce,side*.13,.032,-b+.25,.34,.02,.078).rotation.y=-side*.53
     }
   })
-  box(track,0xfff3dd,0,1.55,-finish,.12,3.1,.12)
-  box(track,0xff3559,.78,2.55,-finish,1.5,.9,.09)
-  oval(track,0xffcc11,0,3.15,-finish,.16,.16,.16)
+  prop(track,'Finish',0,0,-finish)
   return course
 }
 const sky = new T.Group()
@@ -274,12 +262,7 @@ function makeSky() {
     const width = n===0 || n===9 ? 4 : 2.8
     cloud.position.x = n===0 || n===9 ? 0 : .65*Math.sin(n*1.35)
     path.push([d-1.6,d+1.6,width,cloud])
-    box(cloud,0xfffaff,0,-.45,-d,width,.9,3.2,.43)
-    for(let k=0;k<8;k++) {
-      const angle = k*Math.PI/4
-      oval(cloud,k%2 ? 0xbce5ff : 0xeeeeff,Math.cos(angle)*(width/2-.34),
-        -.57,-d+Math.sin(angle)*1.25,.56,.52,.56)
-    }
+    prop(cloud,'Cloud',0,0,-d).scale.set(width/2,1,1.6)
     if(n>0 && n<9) {
       box(cloud,0x192a62,0,.018,-d+1.04,2.24,.036,.34)
       cloud.userData.bar = box(cloud,0x21df85,0,.045,-d+1.04,2.1,.025,.23)
@@ -289,8 +272,7 @@ function makeSky() {
     const x = (n%2 ? 1 : -1)*(6+Math.random()*22)
     const z = 10-Math.random()*90
     const h = Math.random()*14-11
-    oval(sky,0xfceaff,x,h,z,4,1.3,2)
-    oval(sky,0xffffff,x+.4,h+.65,z,2,1.6,1.6)
+    prop(sky,'Cumulus',x,h,z).scale.set(4,1.9,2)
   }
   return path
 }
@@ -342,7 +324,9 @@ function buildSlide(start,end,branch=0) {
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.setIndex(indices)
   geo.computeVertexNormals()
-  const slide = new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide}))
+  const slide = new T.Mesh(geo,new T.MeshStandardMaterial({
+    vertexColors:true,side:T.DoubleSide,roughness:.27,metalness:.16
+  }))
   slide.receiveShadow = slide.castShadow = true
   sky.add(slide)
   for(const rail of rails) {
@@ -353,11 +337,13 @@ buildSlide(0,forkStart)
 buildSlide(forkStart,forkEnd,-1)
 buildSlide(forkStart,forkEnd,1)
 buildSlide(forkEnd,1)
+for(let i=0;i<32;i++) {
+  const p=slidePoint(i/32,0)
+  prop(sky,'Cumulus',(i%2?1:-1)*(13+i%6),p.y-7-i%4,p.z).scale.set(4,2,3)
+}
 const finishZ = slidePoint(1,0).z-12
-oval(sky,0xffffff,0,-65,finishZ,4,1,4)
-box(sky,0xffcc11,0,-62.5,finishZ,.14,3,.14)
-box(sky,0xff294c,.88,-61.55,finishZ,1.8,1.1,.12)
-oval(sky,0xffcc11,0,-61,finishZ,.21,.21,.21)
+prop(sky,'Cloud',0,-64,finishZ).scale.set(4,1.6,4)
+prop(sky,'Finish',0,-64,finishZ)
 let rideTime = null
 let entrance
 function ride(dt) {
@@ -379,7 +365,7 @@ function ride(dt) {
   hero.rotation.set(0,Math.atan2(-dir.x,-dir.z),-.28*dir.x)
   legs[0].rotation.x = legs[1].rotation.x = 1.15*(1-air)
   const forward = new T.Vector3(dir.x*.28,0,dir.z).normalize()
-  camera.position.copy(p).addScaledVector(forward,-5.5)
+  camera.position.copy(p).addScaledVector(forward,-4.2)
   camera.position.x += air*3
   camera.position.y += 5.2+Math.max(0,-dir.y)*3
   camera.lookAt(p.clone().addScaledVector(forward,1.4))
@@ -428,8 +414,7 @@ function makePurple() {
     purple.add(pad)
     const d = 5*i
     path.push([d-1.7,d+1.7,3.4,pad])
-    box(pad,0x100e19,0,-.32,-d,3.4,.64,3.4,.15)
-    box(pad,0xc357ff,0,-.35,-d,3.44,.1,3.44,.04)
+    prop(pad,'NightPad',0,0,-d)
     if(i===0 || i===15) continue
     const spikeSide = i%3===0 ? (i%2 ? 1 : -1) : 0
     pad.userData.spikeSide = spikeSide
@@ -440,22 +425,13 @@ function makePurple() {
       }
     }
     if(i%2===0) continue
-    const beast = new T.Group()
-    pad.add(beast)
+    const beast=prop(pad,'Imp')
     if(i%4===3) beast.scale.setScalar(.78)
     beast.userData.home = new T.Vector3(i%4===1 ? -.74 : .74,.46,-d)
     beast.position.copy(beast.userData.home)
-    oval(beast,0x8422d9,0,0,0,.49,.46,.43)
-    for(const side of [-1,1]) {
-      shape(beast,new T.ConeGeometry(.15,.38,8),0xff8afe,side*.26,.4,0).rotation.z=-side*.45
-      oval(beast,0xffee63,side*.17,.08,.36,.13,.14,.08)
-      oval(beast,0x190b29,side*.17,.08,.44,.05,.09,.03)
-      oval(beast,0x500d8f,side*.21,-.34,.1,.19,.12,.19)
-    }
     beasts.push(beast)
   }
-  box(purple,0xffcc11,0,1.55,-75,.14,3,.14)
-  box(purple,0xff294c,.88,2.55,-75,1.8,1.1,.12)
+  prop(purple,'Finish',0,0,-75)
   for(let i=0;i<42;i++) {
     const side = i%2 ? 1 : -1
     const curl = new T.CatmullRomCurve3(Array.from({length:15},(_,j)=>
@@ -475,8 +451,8 @@ function makePurple() {
   return path
 }
 const courses = [
-  makeCourse(meadow,3,[0xffb95c,0xe99348]),
-  makeCourse(volcano,6,[0x645982,0x473d67]),
+  makeCourse(meadow,3),
+  makeCourse(volcano,6),
   makeSky(),
   makePurple()
 ]
@@ -559,18 +535,26 @@ const arms = [-1,1].map(side => {
   const pivot = new T.Group()
   strikeZone.add(pivot)
   pivot.position.set(side*5,.25,0)
-  const points = []
-  for(let n=0;n<16;n++) {
-    const r = .55-n*.021
-    const segment = oval(pivot,0xac29e8,-side*n*.32,.24*Math.sin(n*.4),0,.41,r,r)
-    if(n>=8 || n%2===0) points.push({p:segment.position,r})
+  const points=Array.from({length:16},(_,n)=>({
+    p:new T.Vector3(-side*n*.32,.24*Math.sin(n*.4),0),r:.55-n*.021
+  }))
+  const tube=new T.TubeGeometry(new T.CatmullRomCurve3(points.map(({p})=>p)),30,1,18)
+  const {position,normal}=tube.attributes
+  for(let i=0;i<position.count;i++) {
+    const radius=.55-.315*Math.floor(i/19)/30
+    const v=new T.Vector3().fromBufferAttribute(position,i)
+    v.addScaledVector(new T.Vector3().fromBufferAttribute(normal,i),radius-1)
+    position.setXYZ(i,v.x,v.y,v.z)
   }
+  shape(pivot,tube,0xac29e8,0,0,0)
+  for(const {p,r} of [points[0],points[15]]) oval(pivot,0xac29e8,p.x,p.y,p.z,r,r,r)
   addSuckers(pivot,points)
   return pivot
 })
 const waterGeo = new T.PlaneGeometry(90,160,90,160)
 waterGeo.rotateX(-Math.PI/2)
 const water = shape(purple,waterGeo,0x832dda,0,-6,-38)
+liquid(water,14)
 water.material.flatShading = true
 water.material.roughness = .28
 const pebble = shape(purple,new T.DodecahedronGeometry(.32),0x554760,0,0,0)
@@ -603,6 +587,7 @@ function splash() {
   source.start()
 }
 function updateWater(t,previous) {
+  water.material.map.offset.y=t*.03
   const pos = waterGeo.attributes.position
   for(let i=0;i<pos.count;i++) {
     pos.setY(i,.14*Math.sin(pos.getX(i)*.9+t*2)+.09*Math.cos(pos.getZ(i)*1.6+t*3))
@@ -703,16 +688,12 @@ function showLives() {
 let ghostTime = 0
 const ghostColors = [0x91ecff,0xd3a4ff,0xff9ecb]
 const ghosts = Array.from({length:courses[2].length-1},(_,n) => {
-  const color = ghostColors[n%ghostColors.length]
-  const body = new T.Group()
-  scene.add(body)
-  box(body,color,0,0,0,.91,.85,.77,.32)
-  for(const side of [-1,1]) {
-    oval(body,color,side*.48,0,0,.17,.13,.14)
-    oval(body,0x211638,side*.17,.05,.38,.065,.11,.045)
-    oval(body,0xffffff,side*.17,.09,.42,.022,.03,.015)
-  }
-  for(const n of [-1,0,1]) oval(body,color,n*.28,-.31,0,.17,.19,.3)
+  const body=prop(scene,'Wisp')
+  body.traverse(part=>{
+    if(part.material?.name!=='Spirit') return
+    part.material=part.material.clone()
+    part.material.color.set(ghostColors[n%ghostColors.length])
+  })
   return {body,near:0}
 })
 function resetGhosts() {
@@ -1071,6 +1052,7 @@ renderer.setAnimationLoop(time => {
   team.update(hero,costume,treetops.world.visible?'tree'+treetops.side:level)
   if (volcano.visible) {
     bigCoin.rotation.z=time*.003
+    lava.material.map.offset.x=time*.00003
     lava.position.y = -6.5 + .08*Math.sin(time*.003)
     embers.forEach((spark,i) => {
       spark.position.y = -6 + (time*.002+i*1.73)%9

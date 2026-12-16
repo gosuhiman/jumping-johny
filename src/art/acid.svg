@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+  <rect width="512" height="512" fill="#c6ec7a"/>
+  <defs>
+    <radialGradient id="pool">
+      <stop stop-color="#779f4c"/>
+      <stop offset=".7" stop-color="#a9db55"/>
+      <stop offset=".76" stop-color="#eaff86"/>
+      <stop offset="1" stop-color="#c6ec7a"/>
+    </radialGradient>
+    <g id="bubbles" fill="url(#pool)">
+      <ellipse cx="0" cy="0" rx="83" ry="66"/>
+      <circle cx="73" cy="-53" r="21"/>
+      <circle cx="103" cy="-30" r="12"/>
+      <path d="M-50 13Q-40 45 12 41Q-51 59 -50 13" fill="#faffb4"/>
+    </g>
+  </defs>
+  <use href="#bubbles" x="125" y="115"/>
+  <use href="#bubbles" transform="translate(389 332) rotate(25)"/>
+  <use href="#bubbles" transform="translate(348 102) scale(.5)"/>
+  <use href="#bubbles" transform="translate(166 321) rotate(-63) scale(.78)"/>
+  <use href="#bubbles" transform="translate(105 452) scale(.4)"/>
+  <use href="#bubbles" transform="translate(260 199) scale(.3)"/>
+</svg>

@@ -2,10 +2,15 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import explorerUrl from './art/explorer.glb?url'
 import meadowUrl from './art/meadow.glb?url'
+import worldsUrl from './art/worlds.glb?url'
 import oakUrl from './art/oak.svg'
 import leavesUrl from './art/leaves.svg'
 import grassUrl from './art/grass.svg'
 import weaveUrl from './art/weave.svg'
+import stoneUrl from './art/stone.svg'
+import surfUrl from './art/surf.svg'
+import magmaUrl from './art/magma.svg'
+import acidUrl from './art/acid.svg'
 
 const models=new GLTFLoader()
 const images=new T.TextureLoader()
@@ -17,21 +22,63 @@ async function texture(url,x=1,y=1) {
   map.anisotropy=4
   return map
 }
-const [cast,grove,oak,leaves,grass,weave]=await Promise.all([
-  models.loadAsync(explorerUrl),models.loadAsync(meadowUrl),
-  texture(oakUrl),texture(leavesUrl),texture(grassUrl,20,20),texture(weaveUrl)
+const [cast,grove,worlds,oak,leaves,grass,weave,stone,surf,magma,acid]=await Promise.all([
+  models.loadAsync(explorerUrl),models.loadAsync(meadowUrl),models.loadAsync(worldsUrl),
+  texture(oakUrl),texture(leavesUrl),texture(grassUrl,20,20),texture(weaveUrl),
+  texture(stoneUrl),texture(surfUrl),texture(magmaUrl),texture(acidUrl)
 ])
 const bark=oak.clone()
 bark.center.set(.5,.5)
 bark.rotation=Math.PI/2
 bark.repeat.set(2,1)
-const maps={Bark:bark,Oak:oak,Jacket:weave,Denim:weave,Pack:weave,Pocket:weave,Hood:weave}
-for(const {scene} of [cast,grove]) scene.traverse(part=>{
+const maps={
+  Bark:bark,Oak:oak,Jacket:weave,Denim:weave,Pack:weave,Pocket:weave,Hood:weave,
+  Rock:stone,Pumice:stone,Obsidian:stone,Banner:weave,Spirit:weave,Plum:weave,Cut:oak
+}
+for(const {scene} of [cast,grove,worlds]) scene.traverse(part=>{
   if(!part.isMesh) return
   part.castShadow=part.receiveShadow=true
   const m=part.material
   m.map=m.name.startsWith('Leaf')?leaves:maps[m.name]??null
+  if(['Hot','Violet','Elixir','Jet'].includes(m.name)) m.emissive.copy(m.color).multiplyScalar(.62)
+  if(['Glass','Hull','Deck','Elixir','Trim'].includes(m.name)) m.roughness=.29
 })
+
+// Each shell uses the same five ridges. Draw the beach in two batches.
+const beach=worlds.scene.getObjectByName('Island')
+beach.updateMatrixWorld(true)
+for(const name of ['Coral','Ivory']) {
+  const ridges=[]
+  beach.traverse(part=>{ if(part.material?.name===name) ridges.push(part) })
+  const batch=new T.InstancedMesh(ridges[0].geometry,ridges[0].material,ridges.length)
+  ridges.forEach((part,i)=>batch.setMatrixAt(i,part.matrixWorld))
+  batch.receiveShadow=true
+  beach.add(batch)
+}
+for(const part of [...beach.children]) if(part.name.startsWith('Shell')) part.removeFromParent()
+
+export function prop(parent,name,x=0,y=0,z=0) {
+  const model=worlds.scene.getObjectByName(name).clone()
+  model.position.set(x,y,z)
+  parent.add(model)
+  return model
+}
+
+export function stoneCover(part) {
+  part.material.map=stone
+}
+export function liquid(part,tiles,kind='sea') {
+  const map=({sea:surf,magma,acid})[kind].clone()
+  map.repeat.set(tiles,tiles)
+  part.material.map=map
+  part.material.roughness=.29
+  if(kind==='magma') {
+    part.material.color.set(0xffffff)
+    part.material.emissive.set(0xff8a30)
+    part.material.emissiveMap=map
+    part.material.emissiveIntensity=.58
+  }
+}
 
 export const hero=cast.scene.getObjectByName('Explorer')
 const pair=name=>['L','R'].map(side=>hero.getObjectByName(name+side))
@@ -114,16 +161,41 @@ export function plantMeadow(meadow,ground) {
   scatter(meadow,'Daisy',flowers)
 }
 
-export function addBoards(platform,a,b,width) {
-  const count=12
+export function addBoards(platform,a,b,width,height=0,count=12,volcanic=false) {
   const length=(b-a)/count
   const placements=Array.from({length:count},(_,i)=>{
     const transform=new T.Matrix4().makeScale(width,1,length-.004)
     if(i%3===0) transform.multiply(new T.Matrix4().makeRotationY(Math.PI))
-    transform.setPosition(0,0,-a-(i+.5)*length)
-    return {transform,tint:new T.Color([0xffedd5,0xffffff,0xffdabd,0xfff9e3][i%4])}
+    transform.setPosition(0,height,-a-(i+.5)*length)
+    const palette=volcanic?[0x917bbe,0x8069b4,0xa58bcc,0x9284c6]:[0xffedd5,0xffffff,0xffdabd,0xfff9e3]
+    return {transform,tint:new T.Color(palette[i%4])}
   })
   scatter(platform,'Board',placements)
+  if(volcanic) for(const part of platform.children) {
+    if(part.material?.name!=='Oak') continue
+    part.material=part.material.clone()
+    part.material.color.set(0xfffaff)
+    stoneCover(part)
+  }
+}
+export function canopy(world) {
+  const trees=[]
+  const trunks=new T.InstancedMesh(new T.CylinderGeometry(.63,1.1,1,10),
+    new T.MeshStandardMaterial({color:0x9c502c,map:bark}),90)
+  trunks.castShadow=trunks.receiveShadow=true
+  world.add(trunks)
+  for(let n=0;n<90;n++) {
+    const x=(n%2?1:-1)*(7+Math.random()*25)
+    const z=10-Math.random()*95
+    const h=12+Math.random()*16
+    const transform=new T.Matrix4().makeScale(1.95,2.4,1.95)
+    transform.setPosition(x,h-42,z)
+    const height=h-7.5
+    trunks.setMatrixAt(n,new T.Matrix4().makeScale(1,height,1).setPosition(x,-34+height/2,z))
+    trees.push({transform,tint:new T.Color(n%3?0x9fe5dd:0xfeffac)})
+    if(n%4===0) prop(world,'Cumulus',x,-5-Math.random()*10,z).scale.set(4,1.4,2.4)
+  }
+  scatter(world,'Orchard',trees)
 }
 export function wood(part) {
   part.material.map=oak
