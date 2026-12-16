@@ -33,7 +33,7 @@ bark.rotation=Math.PI/2
 bark.repeat.set(2,1)
 const maps={
   Bark:bark,Oak:oak,Jacket:weave,Denim:weave,Pack:weave,Pocket:weave,Hood:weave,
-  Rock:stone,Pumice:stone,Obsidian:stone,Banner:weave,Spirit:weave,Plum:weave,Cut:oak
+  Rock:stone,Pumice:stone,Obsidian:stone,Banner:weave,Plum:weave,Cut:oak
 }
 for(const {scene} of [cast,grove,worlds]) scene.traverse(part=>{
   if(!part.isMesh) return
@@ -64,6 +64,24 @@ export function prop(parent,name,x=0,y=0,z=0) {
   return model
 }
 
+export function spiritMaterial(color) {
+  const material=new T.MeshStandardMaterial({color,transparent:true,roughness:.46})
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float height;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nheight = position.y;'
+    )
+    shader.fragmentShader='varying float height;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float edge = 1.0 - clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
+      float mist = smoothstep(-.51,-.14,height);
+      outgoingLight = mix(outgoingLight,diffuseColor.rgb,.38);
+      outgoingLight += vec3(.38,.47,.54) * edge * edge;
+      diffuseColor.a = mix(.29,.98,mist);
+      #include <opaque_fragment>
+    `)
+  }
+  return material
+}
+
 export function stoneCover(part) {
   part.material.map=stone
 }
@@ -92,7 +110,7 @@ const shade=hero.getObjectByName('Shade')
 function rimLight(shader) {
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float edgeLight = pow(1.0 - clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
-    outgoingLight += vec3(.022,.115,.32) * edgeLight;
+    outgoingLight += vec3(.026,.023,.039) * edgeLight;
     #include <opaque_fragment>
   `)
 }
@@ -105,9 +123,9 @@ function eyeLight(shader) {
   )
   shader.fragmentShader='varying vec2 maskPoint; uniform float eyePulse;\n'+
     shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec2 distanceToEye = vec2(abs(maskPoint.x) - .177, maskPoint.y) * vec2(7.7, 5.9);
+      vec2 distanceToEye = vec2(abs(maskPoint.x) - .147, maskPoint.y + .03) * vec2(9., 13.);
       float halo = exp(-dot(distanceToEye, distanceToEye));
-      outgoingLight = vec3(.0005,.001,.005) + eyePulse * halo * vec3(.008,.20,.53);
+      outgoingLight = vec3(.0002,.0002,.0006) + eyePulse * halo * vec3(.001,.036,.14);
       #include <opaque_fragment>
     `)
 }
@@ -117,20 +135,12 @@ shade.traverse(part=>{
   const m=part.material
   shadeMaterials.set(m.name,m)
   if(['Midnight','HoodEdge','MantleCloth'].includes(m.name)) m.onBeforeCompile=rimLight
-  if(['Azure','Ice','Spark'].includes(m.name)) m.emissive.copy(m.color)
+  if(['Azure','Ice'].includes(m.name)) m.emissive.copy(m.color)
   if(m.name==='Void' && part.parent.name==='NightHood') {
     part.material=m.clone()
     part.material.onBeforeCompile=eyeLight
   }
 })
-const motes=new T.Group()
-motes.name='Motes'
-shade.add(motes)
-const sparkGeometry=new T.OctahedronGeometry(.026)
-for(let i=0;i<7;i++) {
-  const spark=new T.Mesh(sparkGeometry,shadeMaterials.get(i%3?'Azure':'Ice'))
-  motes.add(spark)
-}
 
 export function swingArms(time=performance.now()/1000,previewShade=null) {
   arms.forEach((arm,i)=>{
@@ -149,14 +159,6 @@ export function swingArms(time=performance.now()/1000,previewShade=null) {
   mantle.rotation.x=-.06-.22*stride+.041*Math.sin(time*4)
   mantle.rotation.z=.046*Math.sin(time*3.1)
   cowl.position.y=1.34+.012*pulse
-  moving.getObjectByName('Motes').children.forEach((mote,i)=>{
-    const age=(time*.57+i/7)%1
-    const side=i%2?-1:1
-    mote.position.set(side*(.33+.36*age+.066*Math.sin(5*time+i)),.24+age*.88,.36+.17*age)
-    const size=Math.sin(Math.PI*age)
-    mote.scale.set(size*.65,size*1.6,size*.65)
-    mote.rotation.z=side*age*.54
-  })
 }
 
 const outfits=[0,1,2].map(index=>{

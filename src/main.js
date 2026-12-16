@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
-import { hero, legs, dress, swingArms, plantMeadow, addBoards, wood, leafCover, prop, liquid } from './models.js'
+import { hero, legs, dress, swingArms, plantMeadow, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -687,13 +687,12 @@ function showLives() {
     '<span style="color:black">'+'♥'.repeat(total-Math.ceil(lives))+'</span>'
 }
 let ghostTime = 0
-const ghostColors = [0x91ecff,0xd3a4ff,0xff9ecb]
+const ghostMaterials = [0x91ecff,0xd3a4ff,0xff9ecb].map(spiritMaterial)
 const ghosts = Array.from({length:courses[2].length-1},(_,n) => {
   const body=prop(scene,'Wisp')
   body.traverse(part=>{
     if(part.material?.name!=='Spirit') return
-    part.material=part.material.clone()
-    part.material.color.set(ghostColors[n%ghostColors.length])
+    part.material=ghostMaterials[n%ghostMaterials.length]
   })
   return {body,near:0,wings:['WingL','WingR'].map(name=>body.getObjectByName(name))}
 })
