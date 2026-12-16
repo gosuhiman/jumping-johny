@@ -4,71 +4,10 @@ import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
 import { hero, dress, pulseEyes, plantMeadow, makeClearing, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
-import { makeAnimator } from './animation.js'
+import { makeAnimator } from './animation.ts'
 import { resolvePlatforms, stride, fall, jumpSpeed } from './platforms.ts'
 import { courses as courseSpecs, stages, shortcut, beamX } from './levels.ts'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-
-const scene = new T.Scene()
-scene.background = new T.Color(0x89dcff)
-scene.fog = new T.Fog(0xadeaff, 18, 68)
-const camera = new T.PerspectiveCamera(54, 1, 0.05, 120)
-const renderer = new T.WebGLRenderer({ antialias: true })
-renderer.shadowMap.enabled = true
-renderer.shadowMap.type = T.PCFShadowMap
-document.body.append(renderer.domElement)
-function resize() {
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
-  renderer.setSize(innerWidth, innerHeight)
-}
-resize()
-window.addEventListener('resize', resize)
-scene.add(new T.HemisphereLight(0xfffaff, 0xffdfbc, 1.85))
-const sun = new T.DirectionalLight(0xfff3cc, 2.1)
-const sunDirection = new T.Vector3(6, 10, 4).normalize()
-const shadowRight = new T.Vector3().crossVectors(sun.up, sunDirection).normalize()
-const shadowUp = new T.Vector3().crossVectors(sunDirection, shadowRight)
-const shadowExtent = 16
-sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.camera = new T.OrthographicCamera(
-  -shadowExtent, shadowExtent, shadowExtent, -shadowExtent, 1, 84
-)
-sun.shadow.normalBias = .018
-sun.shadow.bias = -.00012
-sun.shadow.radius = 2
-scene.add(sun, sun.target)
-
-function followWithSun(position) {
-  // Keep the shadow grid aligned to the world as the player moves.
-  const step = 2 * shadowExtent / sun.shadow.mapSize.x
-  const target = sun.target.position.copy(position)
-  for(const axis of [shadowRight, shadowUp]) {
-    const distance = target.dot(axis)
-    target.addScaledVector(axis, Math.round(distance / step) * step - distance)
-  }
-  sun.position.copy(target).addScaledVector(sunDirection, 36)
-}
-
-function shape(parent, geometry, color, x, y, z) {
-  const mesh = new T.Mesh(geometry, new T.MeshStandardMaterial({ color }))
-  mesh.castShadow = mesh.receiveShadow = true
-  mesh.position.set(x, y, z)
-  parent.add(mesh)
-  return mesh
-}
-function box(parent, color, x, y, z, w, h, d, radius = 0) {
-  const geo = radius ? new RoundedBoxGeometry(w,h,d,2,radius) : new T.BoxGeometry(w,h,d)
-  return shape(parent, geo, color, x,y,z)
-}
-const sphere = new T.SphereGeometry(1, 14, 10)
-function oval(parent, color, x,y,z,w,h,d) {
-  const mesh = shape(parent, sphere, color, x,y,z)
-  mesh.scale.set(w,h,d)
-  return mesh
-}
+import { scene, camera, renderer, followWithSun, shape, box, oval, sphere } from './render.ts'
 
 const meadow = new T.Group()
 const volcano = new T.Group()
@@ -399,7 +338,7 @@ for(let i=0;i<4;i++) {
 }
 const menuActors=preview.children.map((copy,i)=>makeAnimator(copy,i*1.17))
 const keys = new Set()
-const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
+const pressed = (a,b) => Number(keys.has(a)||keys.has(b)||team.held(a))
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
 const target = new T.Group()
@@ -679,7 +618,7 @@ function reset(i) {
   keys.clear()
 }
 let costume=0
-const team=makeTeam(scene,preview,keys,()=>{
+const team=makeTeam(scene,preview,()=>{
   if(!basketMode) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))
 })
 const treetops = makeTreetops({scene,box,oval,shape,hero,actor,camera,info,warning,team,

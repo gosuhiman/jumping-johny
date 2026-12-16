@@ -8,45 +8,45 @@ export function makeTreetops(context) {
   const world = new T.Group()
   context.scene.add(world)
   world.visible = false
-  const sides = [false,true].map(back=>makeSide(context,world,back))
-  const stageIndices = new Map()
-  let side = 0
-  let flip = 0
-  function start(atHoney=false,stage='forest') {
-    world.visible = true
-    flip = 0
-    sides[side].world.visible=false
-    if(stage!=='forest') {
-      if(!stageIndices.has(stage)) stageIndices.set(stage,sides.push(makeSide(context,world,true,stage))-1)
-      side=stageIndices.get(stage)
-      sides[side].start()
-      return
-    }
-    side=0
-    sides[0].start(atHoney)
+  const maps=new Map()
+  let current,stage,back
+  let flip=0
+  function enter(reverse,atHoney=false) {
+    if(current) current.world.visible=false
+    back=reverse
+    const id=stage+(back?'-back':'')
+    if(!maps.has(id)) maps.set(id,makeSide(context,world,back,stage))
+    current=maps.get(id)
+    current.start(atHoney)
+  }
+  function start(atHoney=false,id='forest') {
+    world.visible=true
+    flip=0
+    stage=id
+    enter(stage!=='forest',atHoney)
   }
   function update(dt,dx,ds,yaw) {
     if(flip>0) {
-      flip = Math.min(1,flip+dt/1.4)
-      if(flip>=.5 && !side) {
-        sides[0].world.visible=false
-        side=1
-        sides[1].start()
-      }
-      sides[side].update(0,0,0,yaw)
-      context.camera.rotateZ(Math.PI*(T.MathUtils.smoothstep(flip,0,1)-side))
+      flip=Math.min(1,flip+dt/1.4)
+      if(flip>=.5 && !back) enter(true)
+      current.update(0,0,0,yaw)
+      context.camera.rotateZ(Math.PI*(T.MathUtils.smoothstep(flip,0,1)-Number(back)))
       context.warning.textContent='Miodowy obrót!'
       if(flip===1) flip=0
       return false
     }
-    const result=sides[side].update(dt,dx,ds,yaw)
-    if(!result) return false
-    if(side===1) return stages.forest.next
-    if(side>1) return result
+    const result=current.update(dt,dx,ds,yaw)
+    if(!result || stage!=='forest') return result
+    if(back) return stages.forest.next
     flip=.001
     return false
   }
-  return {world,start,update,get side(){ return sides[side].name },boat(){ sides[side].boat?.() },jump(){ if(!flip) sides[side].jump() }}
+  return {
+    world,start,update,
+    get side(){ return current.name },
+    boat(){ current.boat() },
+    jump(){ if(!flip) current.jump() }
+  }
 }
 
 function makeSide(context,parent,back,stage='forest') {

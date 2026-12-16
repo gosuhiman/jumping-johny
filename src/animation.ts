@@ -1,32 +1,36 @@
+import type { Object3D } from 'three'
 import { MathUtils } from 'three'
 
 const { clamp, damp, lerp, smoothstep }=MathUtils
 const tau=2*Math.PI
 const thigh=.155, shin=.14
 
-function bind(model,prefix) {
-  function bone(name) {
-    return model.getObjectByName(prefix+name)
+function bind(model:Object3D,prefix:string) {
+  function find(name:string) {
+    const part=model.getObjectByName(name)
+    if(!part) throw new Error('Brak części modelu '+name)
+    return part
   }
+  const bone=(name:string)=>find(prefix+name)
   const limbs=['L','R'].map((side,i)=>({
     sign:i?1:-1,
     hip:bone('Leg'+side), knee:bone('Knee'+side), foot:bone('Ankle'+side),
     shoulder:bone('Arm'+side), elbow:bone('Elbow'+side), hand:bone('Wrist'+side),
-    eye:model.getObjectByName((prefix?'Glow':'Eye')+side)
+    eye:find((prefix?'Glow':'Eye')+side)
   }))
-  const body=model.getObjectByName(prefix?'Shade':'Traveler')
+  const body=find(prefix?'Shade':'Traveler')
   const rig={body,hips:bone('Hips'),spine:bone('Spine'),neck:bone('Neck'),limbs}
   if(!prefix) {
     const pack=bone('Satchel')
     return {...rig,pack,packHeight:pack.position.y,braids:bone('Braids'),dress:bone('Dress')}
   }
-  return {...rig,cape:body.getObjectByName('Mantle'),
-    mid:body.getObjectByName('CapeMid'),hem:body.getObjectByName('CapeHem')}
+  return {...rig,cape:find('Mantle'),
+    mid:find('CapeMid'),hem:find('CapeHem')}
 }
 
 // The planted foot moves backwards in local space at the speed of the ground.
 // During recovery the heel rises first, then the knee leads the foot forwards.
-function footPath(phase) {
+function footPath(phase:number) {
   const t=phase>.5?phase-1:phase
   if(Math.abs(t)<=.08) return {reach:2*t,lift:0,pitch:0}
   const u=(phase-.08)/.84
@@ -39,14 +43,25 @@ function footPath(phase) {
 }
 
 // Solve the two bone chain in the sagittal plane, then level the sole.
-function plant(reach,drop,pitch) {
+function plant(reach:number,drop:number,pitch:number) {
   const distance=clamp(Math.hypot(reach,drop),.059,thigh+shin)
   const bend=Math.acos(clamp((distance*distance-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1))
   const angle=Math.atan2(reach,drop)+Math.atan2(shin*Math.sin(bend),thigh+shin*Math.cos(bend))
   return {hip:angle,knee:-bend,foot:pitch-angle+bend}
 }
 
-function limbPose(rig,part,state) {
+type Rig=ReturnType<typeof bind>
+type Limb=Rig['limbs'][number]
+// Project the tilted sole ellipsoid onto the vertical axis in ankle space.
+// The rounded heel can touch first while the landing pose blends in.
+function soleDepth(pitch:number,shade:boolean) {
+  const c=Math.cos(pitch),s=Math.sin(pitch)
+  return shade
+    ? .09*c-.061*s+Math.hypot(.045*c,.228*s)
+    : .085*c-.055*s+Math.hypot(.052*c,.223*s)
+}
+
+function limbPose(rig:Rig,part:Limb,state:Pose) {
   const {phase,run,time,air,rope,climb,slide,boat,win,lead,up,fall,land,turn}=state
   const sign=part.sign
   const t=(phase+(sign>0?.5:0))%1
@@ -54,10 +69,9 @@ function limbPose(rig,part,state) {
   const swing=Math.sin(tau*t)
   const step=Math.sin(time*13)*sign
   const front=lead===sign
-  const footHeight=rig.cape?.135:.137
   const lift=run*path.lift
   const pitch=run*path.pitch
-  const drop=rig.hips.position.y-footHeight-lift
+  const drop=rig.hips.position.y-soleDepth(pitch,'cape' in rig)-lift
   const planted=plant(-run*path.reach,Math.max(.05,drop),pitch)
   let {hip,knee,foot}=planted
   let arm=-.13-.36*run+.85*swing*run+.055*Math.sin(2.4*time+sign)
@@ -110,9 +124,10 @@ function limbPose(rig,part,state) {
   part.hand.rotation.set(wrist,0,sign*.08)
   const blink=(time+sign*.003)%3.73
   part.eye.scale.y=1-.93*Math.sin(Math.PI*Math.min(1,blink/.15))
+  return thigh*Math.cos(hip)+shin*Math.cos(hip+knee)+soleDepth(hip+knee+foot,'cape' in rig)
 }
 
-function pose(rig,state) {
+function pose(rig:Rig,state:Pose) {
   const {time,phase,turn,lean,run,air,rope,climb,slide,boat,win,land,up,fall}=state
   const breath=Math.sin(time*2.85)
   const swing=Math.sin(tau*phase)
@@ -129,8 +144,10 @@ function pose(rig,state) {
   rig.spine.position.y=.05+.01*breath+.019*air-.019*land
   rig.neck.rotation.set(-bend*.65+.16*up*air-.15*fall*air+.23*climb+.033*breath,
     .153*twist+.26*turn+.082*Math.sin(time*1.72)*(1-run),-.54*balance+.032*Math.sin(time*1.4))
-  for(const limb of rig.limbs) limbPose(rig,limb,state)
-  if(rig.cape) {
+  let clearance=0
+  for(const limb of rig.limbs) clearance=Math.max(clearance,limbPose(rig,limb,state))
+  if(state.supported) rig.hips.position.y=Math.max(rig.hips.position.y,clearance)
+  if('cape' in rig) {
     const wind=.24*stride+.39*air+.13*boat
     rig.cape.rotation.set(-.04-wind+.032*Math.sin(time*4),-.19*turn,-.05*twist)
     rig.mid.rotation.set(-.12-wind*.57+.12*Math.sin(time*6-.7),-.2*turn,.08*Math.sin(time*4))
@@ -145,12 +162,18 @@ function pose(rig,state) {
   }
 }
 
-const layers=['rope','climb','slide','boat','win']
-export function makeAnimator(model,offset=0) {
+const layers=['rope','climb','slide','boat','win'] as const
+type Mode=typeof layers[number] | 'ground' | 'air'
+const rest={phase:0,run:0,turn:0,lean:0,air:0,lead:1,fall:0,up:0,land:0,velocity:0,
+  rope:0,climb:0,slide:0,boat:0,win:0,supported:true}
+export type Pose=typeof rest & {time:number}
+
+export function makeAnimator(model:Object3D,offset=0) {
   const traveler=bind(model,'')
   const shade=bind(model,'Shade')
-  const state={time:1+offset}
-  let mode,pace,velocity,targetLean,facing,wasFlying,impact,age
+  const state={time:1+offset,...rest}
+  let mode:Mode='ground',wasFlying=false
+  let pace=0,velocity=0,targetLean=0,facing=0,impact=0,age=0
 
   function reset(angle=0) {
     model.rotation.set(0,angle,0)
@@ -158,11 +181,10 @@ export function makeAnimator(model,offset=0) {
     mode='ground'
     pace=velocity=targetLean=impact=age=0
     wasFlying=false
-    Object.assign(state,{phase:0,run:0,turn:0,lean:0,air:0,lead:1,fall:0,up:0,land:0,velocity:0})
-    for(const layer of layers) state[layer]=0
+    Object.assign(state,rest)
   }
   reset(model.rotation.y)
-  function move(next,dx=0,ds=0,vy=0,lean=0,heading) {
+  function move(next:Mode,dx=0,ds=0,vy=0,lean=0,heading?:number) {
     mode=next
     velocity=vy
     targetLean=lean
@@ -170,11 +192,12 @@ export function makeAnimator(model,offset=0) {
     if(heading!==undefined) facing=heading
     else if(pace>.001) facing=Math.atan2(-dx,ds)
   }
-  function tick(dt,remoteState) {
+  function tick(dt:number,remoteState?:Pose) {
     const rig=shade.body.visible?shade:traveler
     if(remoteState) return pose(rig,remoteState)
     state.time+=dt
     const walking=mode==='ground' || mode==='rope'
+    state.supported=walking || mode==='win'
     const flying=mode==='air'
     if(flying && !wasFlying) state.lead=state.phase<.5?1:-1
     if(walking && wasFlying) {

@@ -1,19 +1,20 @@
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
-import { makeAnimator } from './animation.js'
+import { makeAnimator } from './animation.ts'
 
 // Players opt in separately in windows of the same browser profile.
-export function makeTeam(scene,preview,keys,jump) {
+export function makeTeam(scene,preview,jump) {
   const label=document.querySelector('#team')
   const id=Math.random().toString(36).slice(2)
   const peers=new Map()
   const controls=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter']
-  const remoteKeys=new Set()
+  function held(key) {
+    for(const peer of peers.values()) if(peer.keys.has(key)) return true
+    return false
+  }
   let channel,last=0,shield=0,ready=0,stage
   function remove(peer) {
     scene.remove(peer.body)
     peers.delete(peer.id)
-    for(const key of remoteKeys) keys.delete(key)
-    remoteKeys.clear()
   }
   function leave() {
     channel?.postMessage({id,leave:true})
@@ -36,7 +37,7 @@ export function makeTeam(scene,preview,keys,jump) {
         if(data.key==='Enter') {
           if(data.down) jump()
         } else {
-          for(const held of [keys,remoteKeys]) held[data.down?'add':'delete'](data.key)
+          peer.keys[data.down?'add':'delete'](data.key)
         }
         return
       }
@@ -44,11 +45,12 @@ export function makeTeam(scene,preview,keys,jump) {
         if(peer && data.stage===stage) shield=performance.now()+4000
         return
       }
+      if(!Number.isInteger(data.index) || !preview.children[data.index] || !Array.isArray(data.position)) return
       if(!peer || peer.index!==data.index) {
         if(peer) remove(peer)
         const body=cloneRig(preview.children[data.index])
         scene.add(body)
-        peer={body,id:data.id,index:data.index,actor:makeAnimator(body)}
+        peer={body,id:data.id,index:data.index,actor:makeAnimator(body),keys:new Set()}
         peers.set(data.id,peer)
       }
       peer.stage=data.stage
@@ -93,5 +95,5 @@ export function makeTeam(scene,preview,keys,jump) {
     ready=performance.now()+6000
     channel.postMessage({id,stage,help:true})
   }
-  return {toggle,update,leave,relay,help,protected:()=>performance.now()<shield}
+  return {toggle,update,leave,relay,held,help,protected:()=>performance.now()<shield}
 }
