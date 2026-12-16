@@ -1,31 +1,36 @@
+import type { StageContext } from './context.ts'
+import type { Surface } from './platforms.ts'
+import type { StageId } from './levels.ts'
+type Side=ReturnType<typeof makeSide>
+type Step='retryForest'|'finished'|false
 import * as T from 'three'
 import { resolvePlatforms, stride, fall, jumpSpeed } from './platforms.ts'
 import { stages } from './levels.ts'
-import { makeAdventure } from './adventure.js'
-import { addBoards, canopy, leafCover, prop, wood } from './models.js'
+import { makeAdventure } from './adventure.ts'
+import { addBoards, canopy, leafCover, prop, wood } from './models.ts'
 
-export function makeTreetops(context) {
+export function makeTreetops(context:StageContext) {
   const world = new T.Group()
   context.scene.add(world)
   world.visible = false
-  const maps=new Map()
-  let current,stage,back
+  const maps=new Map<string,Side>()
+  let current:Side,stage:StageId,back:boolean
   let flip=0
-  function enter(reverse,atHoney=false) {
+  function enter(reverse:boolean,atHoney=false) {
     if(current) current.world.visible=false
     back=reverse
     const id=stage+(back?'-back':'')
-    if(!maps.has(id)) maps.set(id,makeSide(context,world,back,stage))
-    current=maps.get(id)
+    current=maps.get(id) ?? makeSide(context,world,back,stage)
+    maps.set(id,current)
     current.start(atHoney)
   }
-  function start(atHoney=false,id='forest') {
+  function start(atHoney=false,id:StageId='forest') {
     world.visible=true
     flip=0
     stage=id
-    enter(stage!=='forest',atHoney)
+    enter(stages[stage].variant!=='honey',atHoney)
   }
-  function update(dt,dx,ds,yaw) {
+  function update(dt:number,dx:number,ds:number,yaw:number):Step {
     if(flip>0) {
       flip=Math.min(1,flip+dt/1.4)
       if(flip>=.5 && !back) {
@@ -39,28 +44,28 @@ export function makeTreetops(context) {
       return false
     }
     const result=current.update(dt,dx,ds,yaw)
-    if(!result || stage!=='forest') return result
-    if(back) return stages.forest.next
+    if(result!=='finished' || stages[stage].variant!=='honey' || back) return result
     flip=.001
     return false
   }
   return {
     world,start,update,
-    get side(){ return current.name },
+    get side(){ return stages[stage].variant==='honey' && back ? `${stage}-back` as const : stage },
     boat(){ current.boat() },
     jump(){ if(!flip) current.jump() }
   }
 }
 
-function makeSide(context,parent,back,stage='forest') {
+function makeSide(context:StageContext,parent:T.Group,back:boolean,stage:StageId) {
   const {scene,box,oval,shape,hero,actor,camera,info,warning}=context
-  const extra=stage!=='forest'
   const spec=stages[stage]
+  const variant=spec.variant
+  const extra=variant!=='honey'
   const world = new T.Group()
   world.visible = false
   parent.add(world)
-  const surfaces = []
-  const boards = []
+  const surfaces:Surface[] = []
+  const boards:{platform:T.Group,token:ReturnType<typeof shape>,side:number,h:number,d:number}[] = []
   const gold = 0xffc526
   const star = new T.Shape()
   for(let n=0;n<10;n++) {
@@ -70,17 +75,17 @@ function makeSide(context,parent,back,stage='forest') {
   }
   star.closePath()
   const geometry = new T.ExtrudeGeometry(star,{depth:.08,bevelSize:.04,bevelThickness:.04})
-  function deck(a,b,h,width=4,offset=0) {
+  function deck(a:number,b:number,h:number,width=4,offset=0) {
     const platform = new T.Group()
     platform.position.x=offset
     world.add(platform)
     const mid = (a+b)/2
     wood(box(platform,0x874125,0,h-.427,-mid,width-.03,.27,b-a-.03,.08))
-    addBoards(platform,a,b,width,h,Math.max(4,Math.round((b-a)*2)),extra?stage:'meadow')
+    addBoards(platform,a,b,width,h,Math.max(4,Math.round((b-a)*2)),extra?variant:'meadow')
     surfaces.push({a,b,h,width,platform})
     return platform
   }
-  function plank(a,h,side) {
+  function plank(a:number,h:number,side:number) {
     const platform = deck(a,a+3,h,3.2)
     const token = shape(platform,geometry,gold,0,h+.95,-a-1.5)
     token.material.emissive.set(0xff8000)
@@ -90,11 +95,11 @@ function makeSide(context,parent,back,stage='forest') {
     surfaces.unshift({a:a-.3,b:a+3.3,h,width:1.6,platform:housing,thickness:4})
     box(world,0x39263b,side*3.18,h-.42,-a-1.5,.1,.76,3.2)
   }
-  function rope(a,b,h) {
+  function rope(a:number,b:number,h:number) {
     surfaces.push({a,b,h,width:.58,rope:true})
     prop(world,'Cable',0,h-.13,-a).scale.z=(b-a)/5
   }
-  function stump(d,h) {
+  function stump(d:number,h:number) {
     surfaces.push({a:d-1.5,b:d+1.5,h,width:3,round:true,thickness:5})
     prop(world,'Stump',0,h,-d)
   }
@@ -131,7 +136,7 @@ function makeSide(context,parent,back,stage='forest') {
   }
   rope(36.6,42,-.8)
   deck(42,extra?51:54,-.8,6)
-  const blinking=[]
+  const blinking:{platform:T.Group,light:ReturnType<typeof box>}[]=[]
   let finish=52
   if(extra) {
     deck(25,27,-.6,2,-8)
@@ -169,16 +174,16 @@ function makeSide(context,parent,back,stage='forest') {
     oval(world,gold,0,-.8,-52,2.1,.18,1.55)
     for(let i=0;i<8;i++) oval(world,0xff9200,1.8*Math.cos(i),-.72,-52+1.25*Math.sin(i),.32,.1,.32)
   }
-  const adventure=extra && makeAdventure(context,world,stage)
+  const adventure=extra ? makeAdventure(context,world,variant) : undefined
   if(!extra) box(world,0x80cc56,0,-34,-26,150,1,160)
   if(!extra) canopy(world)
 
-  let x,d,y,vy,time,standing,climbing,unlocked,stars
+  let x=0,d=0,y=0,vy=0,time=0,stars=0,standing:Surface|null=null,climbing=false,unlocked=false
   function start(atHoney=false,retry=false) {
     actor.reset()
     world.visible = true
     x=d=y=vy=time=stars=0
-    standing=surfaces.find(p=>p.platform===startDeck)
+    standing=surfaces.find(p=>p.platform===startDeck) ?? null
     climbing=false
     unlocked=(back && !extra) || atHoney
     gate.position.y=unlocked ? 4 : 0
@@ -186,21 +191,21 @@ function makeSide(context,parent,back,stage='forest') {
     if(atHoney) {
       d=50
       y=-.8
-      standing=surfaces.find(p=>p.a===42)
+      standing=surfaces.find(p=>p.a===42) ?? null
     }
     for(const board of boards) board.token.visible=true
     scene.background.set(back ? 0xffb594 : 0x82dbff)
     scene.fog.color.set(back ? 0xffdfbc : 0xc5efff)
-    if(extra) adventure.reset(retry)
+    adventure?.reset(retry)
   }
   function jump() {
     if(standing && !climbing && !adventure?.away) {
-      if(extra) adventure.takeoff(x,d,y,standing)
+      adventure?.takeoff(x,d,y,standing)
       vy=jumpSpeed
       standing=null
     }
   }
-  function update(dt,dx,ds,yaw) {
+  function update(dt:number,dx:number,ds:number,yaw:number):Step {
     if(adventure?.away) {
       const home=adventure.travel(dt,dx,ds,yaw)
       if(!home) return false
@@ -249,7 +254,7 @@ function makeSide(context,parent,back,stage='forest') {
       const fromY=vy===0 ? y : oldY
       ;({x,d,y,vy,floor:standing}=resolvePlatforms(surfaces,x,d,fromY,y,vy))
     }
-    if(extra && adventure.hazard(dt,x,d,y,standing) && !context.team.protected()) return 'forest'
+    if(adventure?.hazard(dt,x,d,y,standing) && !context.team.protected()) return 'retryForest'
     if(adventure?.away) return false
     if(y < (extra?-5:-7)) {
       context.changeScreen(()=>start(false,true))
@@ -277,17 +282,17 @@ function makeSide(context,parent,back,stage='forest') {
     camera.position.set(x+5.4*Math.sin(yaw),h+5.1,5.4*Math.cos(yaw)-d)
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))
     const done=unlocked && !!standing && (back ? d>=finish-1 : Math.hypot(x/2.1,(d-52)/1.55)<=1)
-    if(extra) {
+    if(adventure) {
       info.textContent=(done?'Brawo!':spec.title)+'  ★ '+stars+'/'+boards.length
       warning.textContent=adventure.hint || (d>40 && !unlocked?'Klucz został za startem!':
         d>62?'Skacz w rytm błysków!':d>19 && d<24?'Wspinaj się po miodzie!':'')
-      return done && (spec.next??true)
+      return done && 'finished'
     }
-    info.textContent=(done && back?'Brawo! Meta!':back?'Upu-upu · 2':'Upu-upu · 1')+'  ★ '+stars+'/3'
+    info.textContent=(done && back?'Brawo! Meta!':spec.title+(back?' · 2':' · 1'))+'  ★ '+stars+'/'+boards.length
     warning.textContent=done?'':!back && unlocked && d<1?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
       d>19 && d<24?'Miód! Idź prosto na żółtą ścianę':
       d>40 ? (back?'Do flagi!':unlocked?'Wejdź na miód za bramą!':'Znajdź złoty klucz!'):''
-    return done
+    return done && 'finished'
   }
-  return {world,start,jump,update,name:stage+back,boat(){ if(extra && standing) adventure.boat(x,d,y,standing) }}
+  return {world,start,jump,update,boat(){ if(standing) adventure?.boat(x,d,y,standing) }}
 }

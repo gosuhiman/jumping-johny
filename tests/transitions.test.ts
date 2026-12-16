@@ -21,8 +21,8 @@ test('Screen changes fade through full darkness without a travel scene',()=>{
 test('Travel is automatic, non-interruptible and lasts 3–4 seconds',()=>{
   const transition=makeTransitions()
   for(const fps of [20,30,60,144]) {
-    const events=[]
-    const record=name=>()=>{
+    const events:string[]=[]
+    const record=(name:string)=>()=>{
       assert.equal(transition.opacity,1)
       events.push(name)
     }

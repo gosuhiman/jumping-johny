@@ -1,3 +1,4 @@
+import { named } from './modelParts.ts'
 import type { Object3D } from 'three'
 import { MathUtils } from 'three'
 
@@ -6,11 +7,7 @@ const tau=2*Math.PI
 const thigh=.155, shin=.14
 
 function bind(model:Object3D,prefix:string) {
-  function find(name:string) {
-    const part=model.getObjectByName(name)
-    if(!part) throw new Error('Brak części modelu '+name)
-    return part
-  }
+  const find=(name:string)=>named(model,name)
   const bone=(name:string)=>find(prefix+name)
   const limbs=['L','R'].map((side,i)=>({
     sign:i?1:-1,

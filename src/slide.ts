@@ -1,12 +1,13 @@
+import type { PlayerView } from './context.ts'
 import * as T from 'three'
-import { prop } from './models.js'
+import { prop } from './models.ts'
 
-export function makeSlide({sky,shape,hero,actor,camera,info,pressed}) {
+export function makeSlide({sky,shape,hero,actor,camera,info,pressed}:PlayerView & {sky:T.Group,pressed:(a:string,b:string)=>number}) {
   const slideDuration = 5
   const forkStart = .4
   const forkEnd = .75
   let choice = -1
-  function slidePoint(t,branch) {
+  function slidePoint(t:number,branch:number) {
     let offset
     if(t<forkStart) {
       const a = Math.PI*t/forkStart
@@ -21,9 +22,9 @@ export function makeSlide({sky,shape,hero,actor,camera,info,pressed}) {
     const ramp = Math.max(0,(t-.94)/.06)
     return new T.Vector3(offset,-57*t+2.5*ramp*ramp,-46.6-80*t)
   }
-  function buildSlide(start,end,branch=0) {
+  function buildSlide(start:number,end:number,branch=0) {
     const vertices = [], indices = [], colors = []
-    const rails = [[],[]]
+    const rails:T.Vector3[][] = [[],[]]
     const steps = Math.round((end-start)*320)
     for(let i=0;i<=steps;i++) {
       const t = start+(end-start)*i/steps
@@ -72,9 +73,10 @@ export function makeSlide({sky,shape,hero,actor,camera,info,pressed}) {
   const finishZ = rampEnd.z-12
   prop(sky,'Cloud',0,landingY,finishZ).scale.set(4,1.6,4)
   prop(sky,'Finish',0,landingY,finishZ-2)
-  let rideTime = null
-  let entrance
-  function ride(dt) {
+  let rideTime:number|null = null
+  let entrance:T.Vector3
+  function ride(dt:number) {
+    if(rideTime===null) return false
     rideTime += dt
     const approach = .4
     const progress = T.MathUtils.clamp((rideTime-approach)/(slideDuration-approach),0,1)
@@ -108,7 +110,7 @@ export function makeSlide({sky,shape,hero,actor,camera,info,pressed}) {
   }
   return {
     get active(){ return rideTime!==null },
-    begin(x,s) {
+    begin(x:number,s:number) {
       entrance=new T.Vector3(x,0,-s)
       choice=-1
       rideTime=0

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BoxGeometry, Camera, Group, Mesh } from 'three'
+import { BoxGeometry, Camera, Group, Mesh, MeshStandardMaterial } from 'three'
 import { houseWall, makeHouseFade } from '../src/house.ts'
 import { resolvePlatforms } from '../src/platforms.ts'
 
@@ -19,7 +19,7 @@ test('A wall blocks both sides even before the first scene render',()=>{
 })
 
 test('Leaves fade gradually, stay visible and recover away from the house',()=>{
-  const plants=new Group(),roof=new Mesh(),bush=new Mesh()
+  const plants=new Group(),roof=new Mesh(),bush=new Mesh(new BoxGeometry(),new MeshStandardMaterial())
   plants.add(roof,bush)
   const fade=makeHouseFade(plants,roof,[])
   const camera=new Camera(),hero=new Group()

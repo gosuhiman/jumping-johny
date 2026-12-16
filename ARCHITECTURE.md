@@ -1,27 +1,33 @@
 # Jumping Johny
 
-## Uruchamianie i sprawdzanie
+Gra działa w przeglądarce bez serwera aplikacji. Kod gry, generator, testy i konfigurację Vite sprawdza TypeScript w trybie ścisłym. Używaj Node 24, tak jak w CI.
 
-Użyj Node 22.13+ lub nowszej linii LTS i `npm ci`. Gra działa w przeglądarce bez serwera aplikacji.
-
-- `npm run dev` uruchamia Vite.
-- `npm test` sprawdza trasy, skróty, ruch i kolizje w Node.
-- `npm run build -- --base=./` najpierw sprawdza moduły TypeScript w trybie ścisłym, potem pakuje grę z relatywnymi ścieżkami w `dist/`.
-- `npm run models` generuje lokalne pliki GLB. Uruchom po zmianie `scripts/models.js` i zapisz razem generator i zmienione modele. Generowanie jest oddzielone od zwykłego buildu.
+- `npm ci` instaluje wersje z pliku blokady. `npm run dev` uruchamia Vite.
+- `npm test` sprawdza między innymi graf poziomów, kolizje, czas symulacji, komunikaty zespołu, modele GLB i animacje.
+- `npm run build -- --base=./` uruchamia kontrolę typów i pakuje grę z relatywnymi ścieżkami w `dist/`.
+- `npm run models` generuje pliki GLB. Po zmianie `scripts/models.ts` zapisz generator i modele razem.
 
 ## Jak dodać poziom
 
-Wpis w `islands` w pliku `src/levels.ts` ustala położenie, kolor i nazwę wyspy. Dodaj dekoracje w `landscape` w `src/worldMap.js`. Mosty powstają automatycznie na podstawie `next`. Zegar przejść w `src/transitions.ts` zatrzymuje symulację na czas podróży i przełącza sceny przy pełnym wygaszeniu.
-
-1. W `src/levels.ts` wybierz rodzinę. Prosta trasa z punktami odrodzenia to `courses`. Trasa z wysokościami, liną i wspinaniem to `stages`. Dodaj identyfikator, opis, skrót i następnik. Zmień też pole `next` poprzednika. Test przechodzi cały łańcuch od łąki i wykrywa cykle, osierocone poziomy i powtórzone skróty.
-2. Przy prostej trasie zarejestruj grupę Three.js w `tracks` i wynik konstruktora w `routes` w `main.js`. Pierwsza i ostatnia powierzchnia są odpowiednio startem i metą. Dobierz duchom istniejące platformy. Przy trasie wielopoziomowej `treetops.js` tworzy i zapamiętuje mapę przy pierwszym wejściu. Obecne odnogi Morze i Kwas współdzielą układ. Przed kolejną odnogą wydziel jej reguły z `adventure.js`, gdzie dziś każda odmiana poza morzem dziedziczy kwas.
-3. Model i kolizję umieść względem tego samego obiektu `platform`. Oś trasy rośnie w kierunku ujemnego Z. W `Surface` przedział `a…b` opisuje odległość od startu, `h` to wierzch, `width` to pełna szerokość. Wysokość postaci jest mierzona od stóp. `platforms.ts` korzysta z aktualnego położenia i widoczności. Przesuń stojącego gracza o przesunięcie podłoża przed ruchem własnym.
-4. Materiały GLB i wzory desek są w `models.js`. Przy innym wyglądzie tej samej siatki sklonuj materiał. Zachowaj nazwy kości sprawdzane przez `animation.ts`.
-5. Sprawdź wejście z poprzedniej mapy, powrót po upadku, ponowne wejście skrótem, obie krawędzie, skok po skosie i sterowanie po wyjściu z koszyka. Dla zespołu otwórz dwie karty tego samego adresu w jednym profilu i w obu włącz G. Sprawdź również rozłączenie podczas ruchu.
+1. W `src/levels.ts` wybierz rodzinę. Prosta trasa z punktami odrodzenia należy do `courses`. Trasa z wysokościami, liną i wspinaniem należy do `stages`. Rozszerz odpowiedni typ identyfikatora, dodaj wpis z unikalnym skrótem i zmień `next` poprzednika. Tylko ostatni poziom ma `next: null`. Pole `public` decyduje o dostępności skrótu poza lokalnym podglądem.
+2. Dodaj położenie, kolor i nazwę w `islands`. Dekoracje buduje `landscape` w `worldMap.ts`. Mosty wynikają z `next`. Sprawdź, czy wyspa mieści się w kadrze. `transitions.ts` zamraża rozgrywkę podczas podróży i podmienia scenę przy pełnym wygaszeniu.
+3. Dla prostej trasy dodaj grupę Three.js i konstruktor do `layouts` w `courses.ts`. Dołącz grupę do sceny. Pierwsza i ostatnia powierzchnia to start i meta. Z listy platform powstają kolizje. Pola `ghostHomes`, `lives` i `setback` określają indeksy startowe duchów, liczbę żyć i cofnięcie po upadku. Pole `cloud` na platformie włącza znikanie i regenerację. Specjalne mechaniki mają osobne moduły, np. `purple.ts` i `slide.ts`.
+4. Dla trasy wielopoziomowej wybierz jawnie wariant `honey`, `sea` albo `acid`. Wariant określa układ i reguły. `treetops.ts` tworzy stronę przy pierwszym wejściu. Liczbę, rytm i szerokość migających platform ustawia definicja poziomu. Nowe zachowanie dodaj jako osobny wariant z obsługą w konstruktorze. `adventure.ts` odpowiada za łódź, pobyt poza trasą i ataki. Powrót po trafieniu kwasem jest osobnym zdarzeniem, niezależnym od przejścia przez metę.
+5. Umieść model i kolizję względem tego samego obiektu `platform`. Oś trasy rośnie w kierunku ujemnego Z. W `Surface` przedział `a…b` oznacza odległość od startu, `h` wierzch, `width` pełną szerokość. Pozycję gracza mierzymy od stóp. Przesuń stojącego gracza o przesunięcie podłoża przed ruchem własnym. `clock.ts` dzieli wolniejsze klatki na kroki do 20 ms i pomija czas powyżej 100 ms. Fizyka i zagrożenia dostają ten sam krok.
+6. Sprawdź wejście z poprzedniej mapy, upadek, ponowne wejście skrótem, obie krawędzie, skok po skosie, działanie kamery i powrót z koszyka. Dla zespołu otwórz dwie karty tego samego adresu w jednym profilu i w obu włącz G. Sprawdź rozłączenie podczas ruchu i zmianę poziomu.
 
 ## Wynik przeglądu
 
-- **Przejścia i symulacja.** Kolejność map była powiązana z numerami tablic, a wejście do lasu resetowało Krainę Macek. Teraz przejścia korzystają z identyfikatorów i wspólnego resetu. Wspólne obliczenia kroku i opadania zapobiegają rozbieżnościom przy ruchu po skosie. Zjeżdżalnia ma własny cykl wejścia, aktualizacji i anulowania w `slide.js`.
-- **Renderowanie.** `render.ts` zarządza kamerą, światłem, cieniami i podstawowymi bryłami. `animation.ts` steruje kośćmi i pozą przesyłaną między kartami. Dane tymczasowe animacji należą do konkretnego egzemplarza postaci. Współdzielone materiały były przyczyną przenoszenia koloru paska na Cień. Generator rozdziela biblioteki modeli, a części różnych strojów mają osobne nazwy.
-- **Sterowanie.** `team.js` używa BroadcastChannel. Lokalna klawiatura i każdy uczestnik mają oddzielne zbiory klawiszy. Po usunięciu uczestnika znikają tylko jego wejścia. Kanał działa w obrębie tego samego profilu i originu. Minigra w `index.html` działa również podczas pobierania modułów gry.
-- **Pozostałe ryzyko.** TypeScript obejmuje rdzeń, renderer i animacje. Wywołania z JS nadal wymagają sprawdzenia w przeglądarce. `main.js` nadal łączy HUD, sterowanie, przeciwników i budowanie pierwszych map. Największą korzyść przy kolejnej mapie da przeniesienie specjalnych reguł Krainy Macek i chmur do własnych modułów oraz objęcie ich testami. Pierwsze cztery mapy i wszystkie GLB nadal są ładowane na początku. Przed rozbudową biblioteki modeli warto zmierzyć czas pierwszej klatki i pamięć GPU po kilku przejściach. Pamięć podręczna odwiedzonych map nie ma jeszcze limitu.
+| Obszar | Problem i wprowadzona zmiana |
+| --- | --- |
+| Komunikacja | Niepełna pozycja lub poza mogła uszkodzić animację. `teamProtocol.ts` sprawdza strukturę, skończoność liczb, granice i odbiorcę komend. `team.ts` ogranicza liczbę zdalnych modeli do siedmiu, rozdziela poziomy, czyści klawisze i zwalnia szkielety. Skok korzysta ze wspólnej funkcji bez syntetycznych zdarzeń klawiatury. |
+| Start i zasoby | `bootstrap.ts` ładuje grę dynamicznie. Koszyk działa podczas pobierania, a błąd importu pokazuje przycisk ponowienia. `models.ts` i `modelParts.ts` sprawdzają wymagane elementy modeli. Osobne pakiety rdzenia i renderera Three.js pozwalają zachować je w pamięci podręcznej. |
+| Stan gry | Ataki kwasu nie nadrabiają czasu po wyjściu z komnaty. Lądowanie zachowuje wysokość kontaktu. `clouds.ts` synchronizuje pasek, widoczność i kolizję. `effects.ts` oddziela krótkotrwałe efekty od żywych przeciwników. |
+| Publikacja | Wersja produkcyjna ma politykę CSP ograniczającą skrypty do własnego źródła. Workflow sprawdza testy, build i generator w zadaniu z odczytem repozytorium. Tylko osobne zadanie na main ma dostęp do sekretu uruchamiającego publikację katalogu. |
+
+## Granice i dalszy rozwój
+
+- BroadcastChannel działa w obrębie tego samego profilu i źródła strony. Dane podlegają walidacji, ale kanał nie uwierzytelnia uczestników. Inny skrypt z tego samego źródła może wysyłać prawidłowe komunikaty. Nie przekazuj nim sekretów. G nadal wymaga włączenia po obu stronach.
+- `main.ts` koordynuje wejście, HUD, stan gracza, duchy i przejścia. Przy rozbudowie wydzielaj kolejne reguły poziomów do modułów z jawnym stanem, jak w `purple.ts`. Sam wpis w rejestrze nie tworzy nowej geometrii.
+- Pierwsze cztery trasy i trzy biblioteki GLB nadal powstają przy starcie. Kolejne odwiedzone strony pozostają w pamięci. Przy większej liczbie biomów zmierz pamięć GPU i koszt pierwszej klatki. Przy usuwaniu scen zwalniaj wyłącznie ich własne zasoby, bo klony współdzielą materiały i geometrię.
+- Repozytorium katalogu buduje gry niezależnie przez Vite. Kontrole w tym repozytorium dotyczą uruchamianego stąd procesu publikacji. Inne wywołania katalogu mają własny przebieg.

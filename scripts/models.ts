@@ -1,29 +1,31 @@
-// Run with node scripts/models.js. Geometry is baked once, outside the game.
+// Run with node --experimental-strip-types scripts/models.ts. Geometry is baked once, outside the game.
 import * as T from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { writeFile } from 'node:fs/promises'
 
 // The binary exporter uses the browser FileReader interface for its two blobs.
-globalThis.FileReader = class {
-  async readAsArrayBuffer(blob) {
+Object.defineProperty(globalThis,'FileReader',{configurable:true,value:class {
+  result?:ArrayBuffer
+  onloadend?:()=>void
+  async readAsArrayBuffer(blob:Blob) {
     this.result = await blob.arrayBuffer()
-    this.onloadend()
+    this.onloadend?.()
   }
-}
+}})
 
-const materials = new Map()
-function mesh(parent,geometry,name,color,x=0,y=0,z=0) {
+const materials = new Map<string,T.MeshStandardMaterial>()
+function mesh(parent:T.Object3D,geometry:T.BufferGeometry,name:string,color:number,x=0,y=0,z=0) {
   if(!materials.has(name)) {
     const material=new T.MeshStandardMaterial({color,roughness:.8})
     material.name=name
     materials.set(name,material)
   }
-  const part=new T.Mesh(geometry,materials.get(name))
+  const part=new T.Mesh(geometry,materials.get(name)!)
   part.position.set(x,y,z)
   parent.add(part)
   return part
 }
-function group(parent,name,x=0,y=0,z=0) {
+function group(parent:T.Object3D,name:string,x=0,y=0,z=0) {
   const part=new T.Group()
   part.name=name
   part.position.set(x,y,z)
@@ -33,18 +35,18 @@ function group(parent,name,x=0,y=0,z=0) {
 const round=new T.SphereGeometry(1,14,10)
 const polished=new T.SphereGeometry(1,26,18)
 let character=false
-function bead(parent,name,color,x,y,z,w,h,d) {
+function bead(parent:T.Object3D,name:string,color:number,x:number,y:number,z:number,w:number,h:number,d:number) {
   const part=mesh(parent,character?polished:round,name,color,x,y,z)
   part.scale.set(w,h,d)
   return part
 }
-function seam(parent,name,color,r,points) {
+function seam(parent:T.Object3D,name:string,color:number,r:number,points:number[][]) {
   const line=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
   return mesh(parent,new T.TubeGeometry(line,character?24:10,r,character?10:6),name,color)
 }
 
 // Sculpt a closed surface from elliptical cross sections. UV seams face the back.
-function sculpt(parent,name,color,rows,segments=24,warp=()=>{}) {
+function sculpt(parent:T.Object3D,name:string,color:number,rows:number[][],segments=24,warp:(point:T.Vector3,angle:number,row:number)=>void=()=>{}) {
   const geometry=new T.BufferGeometry()
   const vertices=[],uv=[],indices=[]
   const steps=character?3:1
@@ -79,8 +81,9 @@ function sculpt(parent,name,color,rows,segments=24,warp=()=>{}) {
   }
   return mesh(parent,geometry,name,color)
 }
-async function bake(scene,file) {
+async function bake(scene:T.Scene,file:string) {
   const data=await new GLTFExporter().parseAsync(scene,{binary:true,trs:true})
+  if(!(data instanceof ArrayBuffer)) throw new Error('Niepoprawny plik GLB')
   await writeFile(new URL('../src/art/'+file+'.glb',import.meta.url),new Uint8Array(data))
   materials.clear()
 }
@@ -214,7 +217,7 @@ for(const side of [-1,1]) {
   for(const z of [-.178,-.136]) bead(leg,'Lace',cream,0,-.221+z*.33,z,.093,.017,.024)
 }
 const dress=group(hero,'Dress',0,.54,0)
-function pleat(p,a) {
+function pleat(p:T.Vector3,a:number) {
   const fold=Math.cos(12*a)*Math.max(0,-p.y)
   p.z*=1+.17*fold
   p.x*=1+.17*fold
@@ -275,7 +278,7 @@ sculpt(hood,'Midnight',night,[
   }
 })
 // The arched hood falls over the shoulders and shades the upper face.
-function mask(name,color,rows) {
+function mask(name:string,color:number,rows:number[][]) {
   const part=sculpt(hood,name,color,rows,40,(p,a)=>{
     const edge=Math.min(1,Math.hypot(p.x,p.z)/.25)
     const upper=Math.max(0,Math.cos(a))*edge
@@ -339,7 +342,7 @@ for(let i=0;i<3;i++) {
   const scarf=bead(shade,i===1?'Seam':'HoodEdge',i===1?piping:fold,0,.887+.054*i,.012,.399,.093,.316)
   scarf.rotation.z=i===1?.121:-.102
 }
-function joint(parent,name,x,y,z) {
+function joint(parent:T.Object3D,name:string,x:number,y:number,z:number) {
   const bone=new T.Bone()
   bone.name=name
   bone.position.set(x,y,z)
@@ -348,7 +351,7 @@ function joint(parent,name,x,y,z) {
 }
 
 // Keep rigid accessories on the joints. Blend cloth across each bend in bind space.
-function rig(body,prefix) {
+function rig(body:T.Group,prefix:string) {
   const pieces=[...body.children]
   const hips=joint(body,prefix+'Hips',0,.425,0)
   const spine=joint(hips,prefix+'Spine',0,.05,0)
@@ -358,8 +361,9 @@ function rig(body,prefix) {
     else if(part.name.startsWith(prefix+'Leg') || part===dress) hips.attach(part)
     else spine.attach(part)
   }
-  const skins=[]
-  function bend(part,bones,centers,blend) {
+  const skins:{skin:T.SkinnedMesh,indices:T.Bone[]}[]=[]
+  function bend(part:T.Object3D,bones:T.Bone[],centers:number[],blend:number) {
+    if(!(part instanceof T.Mesh)) throw new Error('Brak siatki '+part.name)
     const geometry=part.geometry
     const indices=[], weights=[]
     const pos=geometry.attributes.position
@@ -380,6 +384,7 @@ function rig(body,prefix) {
   }
   for(const side of ['L','R']) {
     const arm=body.getObjectByName(prefix+'Arm'+side)
+    if(!(arm instanceof T.Bone)) throw new Error('Brak kości arm '+side)
     const [sleeve,...accessories]=arm.children
     const elbow=joint(arm,prefix+'Elbow'+side,0,-.195,0)
     const wrist=joint(elbow,prefix+'Wrist'+side,0,-.16,0)
@@ -390,6 +395,7 @@ function rig(body,prefix) {
     }
     bend(sleeve,[arm,elbow],[.195],.102)
     const leg=body.getObjectByName(prefix+'Leg'+side)
+    if(!(leg instanceof T.Bone)) throw new Error('Brak kości leg '+side)
     const [pants,...shoes]=leg.children
     const knee=joint(leg,prefix+'Knee'+side,0,-.155,0)
     const ankle=joint(knee,prefix+'Ankle'+side,0,-.14,0)
@@ -402,8 +408,8 @@ function rig(body,prefix) {
     const hem=joint(mid,'CapeHem',0,-.214,.092)
     bend(cloth,[cape,mid,hem],[.24,.454],.101)
   }
-  const bones=[]
-  hips.traverse(part=>{ if(part.isBone) bones.push(part) })
+  const bones:T.Bone[]=[]
+  hips.traverse(part=>{ if(part instanceof T.Bone) bones.push(part) })
   cast.updateMatrixWorld(true)
   const skeleton=new T.Skeleton(bones)
   for(const {skin,indices} of skins) {
@@ -463,7 +469,7 @@ const deck=group(grove,'Board')
 const board=sculpt(deck,'Oak',0xffbc68,[
   [-.44,0,0],[-.44,.472,.45],[-.398,.5,.5],[-.048,.5,.5],[0,.483,.44],[0,0,0]
 ],24,(p,a)=>{
-  const square=v=>Math.sign(v)*Math.pow(Math.abs(v),.19)
+  const square=(v:number)=>Math.sign(v)*Math.pow(Math.abs(v),.19)
   p.x=Math.abs(p.x)<1e-8?0:Math.abs(p.x/Math.sin(a))*square(Math.sin(a))
   p.z=Math.abs(p.z)<1e-8?0:Math.abs(p.z/Math.cos(a))*square(Math.cos(a))
 })
@@ -479,13 +485,13 @@ await bake(grove,'meadow')
 
 
 const worlds=new T.Scene()
-const asset=name=>group(worlds,name)
-function rim(parent,name,color,r,t,y) {
+const asset=(name:string)=>group(worlds,name)
+function rim(parent:T.Object3D,name:string,color:number,r:number,t:number,y:number) {
   const part=mesh(parent,new T.TorusGeometry(r,t,6,32),name,color,0,y,0)
   part.rotation.x=Math.PI/2
   return part
 }
-function badge(parent,x,y,z,scale) {
+function badge(parent:T.Object3D,x:number,y:number,z:number,scale:number) {
   const part=mesh(parent,new T.ExtrudeGeometry(star,{depth:.012,bevelSize:.006,bevelThickness:.004,bevelSegments:1}),'Trim',gold,x,y,z)
   part.scale.setScalar(scale)
 }
@@ -564,7 +570,7 @@ sculpt(pillar,'Hot',0xff5d19,[[.44,1.215,1.215],[.468,1.23,1.23]],10,(p,a)=>{
   p.z*=1+shift
   p.y+=Math.sin(a*4+.4)*.043
 })
-function planarTop(part,radius) {
+function planarTop(part:T.Mesh,radius:number) {
   const {position,uv}=part.geometry.attributes
   for(let i=0;i<position.count;i++) {
     uv.setXY(i,.5+position.getX(i)/(2*radius),.5+position.getZ(i)/(2*radius))
@@ -610,7 +616,7 @@ sculpt(puff,'CloudWhite',0xfffbff,[
 })
 
 const pad=asset('NightPad')
-function square(p,a) {
+function square(p:T.Vector3,a:number) {
   const f=1/Math.pow(Math.cos(a)**18+Math.sin(a)**18,1/18)
   p.x*=f
   p.z*=f
@@ -658,7 +664,7 @@ bannerMaterial.vertexColors=true
 bannerMaterial.side=T.DoubleSide
 
 const speedboat=asset('Speedboat')
-function bow(p,a) {
+function bow(p:T.Vector3,a:number) {
   p.x*=1+.32*Math.cos(a)
   if(p.z<0) p.y+=.18*p.z*p.z/3
 }

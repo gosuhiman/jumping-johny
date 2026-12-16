@@ -1,3 +1,4 @@
+import { named } from './modelParts.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import explorerUrl from './art/explorer.glb?url'
@@ -14,9 +15,16 @@ import acidUrl from './art/acid.svg'
 import plateUrl from './art/plate.svg'
 import mistUrl from './art/mist.svg'
 
+export type Placement={transform:T.Matrix4,tint:T.Color}
+type Shader=Parameters<T.Material['onBeforeCompile']>[0]
+type ArtMesh=T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
+export function isArtMesh(part:T.Object3D):part is ArtMesh {
+  return part instanceof T.Mesh && part.material instanceof T.MeshStandardMaterial
+}
+
 const models=new GLTFLoader()
 const images=new T.TextureLoader()
-async function texture(url,x=1,y=1) {
+async function texture(url:string,x=1,y=1) {
   const map=await images.loadAsync(url)
   map.colorSpace=T.SRGBColorSpace
   map.wrapS=map.wrapT=T.RepeatWrapping
@@ -34,13 +42,13 @@ const bark=oak.clone()
 bark.center.set(.5,.5)
 bark.rotation=Math.PI/2
 bark.repeat.set(2,1)
-const maps={
+const maps:Record<string,T.Texture>={
   Bark:bark,Oak:oak,Jacket:weave,Denim:weave,Pack:weave,Pocket:weave,Hood:weave,
   Rock:stone,Pumice:stone,Obsidian:stone,Banner:weave,Plum:weave,Cut:oak,
   CloudWhite:mist,CloudBlue:mist,Sand:stone
 }
 for(const {scene} of [cast,grove,worlds]) scene.traverse(part=>{
-  if(!part.isMesh) return
+  if(!isArtMesh(part)) return
   part.castShadow=part.receiveShadow=true
   const m=part.material
   m.map=m.name.startsWith('Leaf')?leaves:maps[m.name]??null
@@ -49,12 +57,15 @@ for(const {scene} of [cast,grove,worlds]) scene.traverse(part=>{
 })
 
 // All flags share this mesh. Keep the seam at the pole fixed.
-const banner=worlds.scene.getObjectByName('Finish').children.find(p=>p.material?.name==='Banner').geometry
+const flag=named(worlds.scene,'Finish').children.find(p=>isArtMesh(p) && p.material.name==='Banner')
+if(!flag || !isArtMesh(flag)) throw new Error('Brak flagi')
+const banner=flag.geometry
 const fabric=banner.attributes.position
+if(!(fabric instanceof T.BufferAttribute)) throw new Error('Brak wierzchołków flagi')
 const rest=fabric.clone()
 fabric.setUsage(T.DynamicDrawUsage)
 let wind=0
-export function waveFlags(dt,celebrating) {
+export function waveFlags(dt:number,celebrating:boolean) {
   wind+=dt*(celebrating?11:5)
   for(let i=0;i<fabric.count;i++) {
     const x=rest.getX(i)
@@ -68,11 +79,12 @@ export function waveFlags(dt,celebrating) {
 }
 
 // Each shell uses the same five ridges. Draw the beach in two batches.
-const beach=worlds.scene.getObjectByName('Island')
+const beach=named(worlds.scene,'Island')
 beach.updateMatrixWorld(true)
 for(const name of ['Coral','Ivory']) {
-  const ridges=[]
-  beach.traverse(part=>{ if(part.material?.name===name) ridges.push(part) })
+  const ridges:ArtMesh[]=[]
+  beach.traverse(part=>{ if(isArtMesh(part) && part.material.name===name) ridges.push(part) })
+  if(!ridges.length) throw new Error("Brak muszli "+name)
   const batch=new T.InstancedMesh(ridges[0].geometry,ridges[0].material,ridges.length)
   ridges.forEach((part,i)=>batch.setMatrixAt(i,part.matrixWorld))
   batch.receiveShadow=true
@@ -80,14 +92,14 @@ for(const name of ['Coral','Ivory']) {
 }
 for(const part of [...beach.children]) if(part.name.startsWith('Shell')) part.removeFromParent()
 
-export function prop(parent,name,x=0,y=0,z=0) {
-  const model=worlds.scene.getObjectByName(name).clone()
+export function prop(parent:T.Object3D,name:string,x=0,y=0,z=0) {
+  const model=named(worlds.scene,name).clone()
   model.position.set(x,y,z)
   parent.add(model)
   return model
 }
 
-export function spiritMaterial(color) {
+export function spiritMaterial(color:number) {
   const material=new T.MeshStandardMaterial({color,transparent:true,roughness:.46})
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying float height;\n'+shader.vertexShader.replace(
@@ -105,10 +117,11 @@ export function spiritMaterial(color) {
   return material
 }
 
-export function stoneCover(part) {
+export function stoneCover(part:T.Object3D) {
+  if(!isArtMesh(part)) return
   part.material.map=stone
 }
-export function liquid(part,tiles,kind='sea') {
+export function liquid(part:ArtMesh,tiles:number,kind:'sea'|'acid'|'magma'='sea') {
   const map=({sea:surf,magma,acid})[kind].clone()
   map.repeat.set(tiles,tiles)
   part.material.map=map
@@ -119,13 +132,14 @@ export function liquid(part,tiles,kind='sea') {
     part.material.emissiveMap=map
     part.material.emissiveIntensity=.58
   }
+  return map
 }
 
-export const hero=cast.scene.getObjectByName('Explorer')
-const shade=hero.getObjectByName('Shade')
+export const hero=named(cast.scene,'Explorer')
+const shade=named(hero,'Shade')
 
 // A faint cool rim keeps black fabric readable against the dark levels.
-function rimLight(shader) {
+function rimLight(shader:Shader) {
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float edgeLight = pow(1.0 - clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
     outgoingLight += vec3(.026,.023,.039) * edgeLight;
@@ -134,7 +148,7 @@ function rimLight(shader) {
 }
 // Measure the light on the mask itself so it follows the eyes at every camera angle.
 const eyePulse={value:1}
-function eyeLight(shader) {
+function eyeLight(shader:Shader) {
   shader.uniforms.eyePulse=eyePulse
   shader.vertexShader='varying vec2 maskPoint;\n'+shader.vertexShader.replace(
     '#include <begin_vertex>', '#include <begin_vertex>\nmaskPoint = position.xz;'
@@ -147,29 +161,32 @@ function eyeLight(shader) {
       #include <opaque_fragment>
     `)
 }
-const shadeMaterials=new Map()
+const shadeMaterials=new Map<string,T.MeshStandardMaterial>()
 shade.traverse(part=>{
-  if(!part.isMesh) return
+  if(!isArtMesh(part)) return
   const m=part.material
   shadeMaterials.set(m.name,m)
   if(['Midnight','HoodEdge','MantleCloth'].includes(m.name)) m.onBeforeCompile=rimLight
   if(['Azure','Ice'].includes(m.name)) m.emissive.copy(m.color)
-  if(m.name==='Void' && part.parent.name==='NightHood') {
+  if(m.name==='Void' && part.parent?.name==='NightHood') {
     part.material=m.clone()
     part.material.onBeforeCompile=eyeLight
   }
 })
 
-export function pulseEyes(time) {
+const eyeMaterial=shadeMaterials.get('Azure')
+if(!eyeMaterial) throw new Error('Brak materiału oczu')
+const azure=eyeMaterial
+export function pulseEyes(time:number) {
   const pulse=Math.sin(time*2.7)
   eyePulse.value=.87+.13*pulse
-  shadeMaterials.get('Azure').emissiveIntensity=.9+.21*pulse
+  azure.emissiveIntensity=.9+.21*pulse
 }
 
 const outfits=[0,1,2].map(index=>{
-  const palette=new Map()
-  hero.getObjectByName('Traveler').traverse(part=>{
-    if(!part.isMesh || palette.has(part.material.name)) return
+  const palette=new Map<string,T.MeshStandardMaterial>()
+  named(hero,'Traveler').traverse(part=>{
+    if(!isArtMesh(part) || palette.has(part.material.name)) return
     const m=part.material.clone()
     if(index===1 && m.name==='Jacket') {
       m.map=null
@@ -185,34 +202,34 @@ const outfits=[0,1,2].map(index=>{
   return palette
 })
 
-export function dress(model,index) {
-  const traveler=model.getObjectByName('Traveler')
+export function dress(model:T.Object3D,index:number) {
+  const traveler=named(model,'Traveler')
   traveler.visible=index!==3
-  model.getObjectByName('Shade').visible=index===3
+  named(model,'Shade').visible=index===3
   if(index===3) return
-  model.getObjectByName('Hair').visible=index===0
-  for(const name of ['Blonde','Dress','Bodice','Puff-1','Puff1']) model.getObjectByName(name).visible=index===1
-  for(const name of ['Outerwear','Hem-1','Hem1','StrapL','StrapR']) model.getObjectByName(name).visible=index!==1
-  const pack=model.getObjectByName('Satchel')
+  named(model,'Hair').visible=index===0
+  for(const name of ['Blonde','Dress','Bodice','Puff-1','Puff1']) named(model,name).visible=index===1
+  for(const name of ['Outerwear','Hem-1','Hem1','StrapL','StrapR']) named(model,name).visible=index!==1
+  const pack=named(model,'Satchel')
   pack.scale.setScalar(index===1?.79:1)
-  for(const name of ['Mohawk','CuffL','CuffR']) model.getObjectByName(name).visible=index===2
+  for(const name of ['Mohawk','CuffL','CuffR']) named(model,name).visible=index===2
   traveler.traverse(part=>{
-    if(part.material?.name==='Brow') {
+    if(!isArtMesh(part)) return
+    if(part.material.name==='Brow') {
       part.rotation.z=Math.sign(part.position.x)*(index===2?.37:-.12)
       part.scale.x=index===2?.068:.046
     }
-    if(part.material?.name==='Blush') part.visible=index!==2
-    if(!part.isMesh) return
-    part.material=outfits[index].get(part.material.name)
+    if(part.material.name==='Blush') part.visible=index!==2
+    part.material=outfits[index].get(part.material.name) ?? part.material
   })
 }
 
 // Keep the collision and motion groups in the game. Batch repeated artwork inside them.
-export function scatter(parent,name,placements) {
-  const source=grove.scene.getObjectByName(name)
+export function scatter(parent:T.Object3D,name:string,placements:Placement[]) {
+  const source=named(grove.scene,name)
   source.updateMatrixWorld(true)
   source.traverse(part=>{
-    if(!part.isMesh) return
+    if(!isArtMesh(part)) return
     const batch=new T.InstancedMesh(part.geometry,part.material,placements.length)
     batch.castShadow=batch.receiveShadow=true
     const matrix=new T.Matrix4()
@@ -231,8 +248,8 @@ export function makeClearing() {
   ground.position.y=-.32
   ground.receiveShadow=true
   clearing.add(ground)
-  const trees=[],flowers=[]
-  function plant(batch,x,z,size,tint) {
+  const trees:Placement[]=[],flowers:Placement[]=[]
+  function plant(batch:Placement[],x:number,z:number,size:number,tint:number) {
     const transform=new T.Matrix4().makeRotationY(x+z)
     transform.scale(new T.Vector3(size,size,size))
     transform.setPosition(x,ground.position.y,z)
@@ -256,9 +273,9 @@ export function makeClearing() {
   return clearing
 }
 
-export function plantMeadow(meadow,ground) {
+export function plantMeadow(meadow:T.Object3D,ground:ArtMesh) {
   ground.material.map=grass
-  const trees=[],flowers=[]
+  const trees:Placement[]=[],flowers:Placement[]=[]
   const random=T.MathUtils.seededRandom
   random(544)
   for(let i=0;i<76;i++) {
@@ -286,7 +303,7 @@ const boardStyles={
   sea:{map:oak,palette:[0x70c7ce,0xabe4dd,0xffedc4,0xb0ebe8]},
   acid:{map:plate,palette:[0xc5c4db,0xdbe8ff,0xd7d3e2,0xe2e6ef]}
 }
-export function addBoards(platform,a,b,width,height=0,count=12,style='meadow') {
+export function addBoards(platform:T.Object3D,a:number,b:number,width:number,height=0,count=12,style:keyof typeof boardStyles='meadow') {
   const {map,palette}=boardStyles[style]
   const length=(b-a)/count
   const placements=Array.from({length:count},(_,i)=>{
@@ -297,13 +314,13 @@ export function addBoards(platform,a,b,width,height=0,count=12,style='meadow') {
   })
   scatter(platform,'Board',placements)
   if(style!=='meadow') for(const part of platform.children) {
-    if(part.material?.name!=='Oak') continue
+    if(!isArtMesh(part) || part.material.name!=='Oak') continue
     part.material=part.material.clone()
     part.material.color.set(0xfffaff)
     part.material.map=map
   }
 }
-export function canopy(world) {
+export function canopy(world:T.Object3D) {
   const trees=[]
   const trunks=new T.InstancedMesh(new T.CylinderGeometry(.63,1.1,1,10),
     new T.MeshStandardMaterial({color:0x9c502c,map:bark}),90)
@@ -322,9 +339,11 @@ export function canopy(world) {
   }
   scatter(world,'Orchard',trees)
 }
-export function wood(part) {
+export function wood(part:T.Object3D) {
+  if(!isArtMesh(part)) return
   part.material.map=oak
 }
-export function leafCover(part) {
+export function leafCover(part:T.Object3D) {
+  if(!isArtMesh(part)) return
   part.material.map=leaves
 }

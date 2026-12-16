@@ -1,8 +1,11 @@
+import type { StageContext } from './context.ts'
+import type { Surface } from './platforms.ts'
+type Home={x:number,d:number,y:number,standing:Surface}
 import * as T from 'three'
 import { stride } from './platforms.ts'
-import { prop, liquid, stoneCover, wood } from './models.js'
+import { prop, liquid, stoneCover, wood } from './models.ts'
 
-export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warning,award},world,stage) {
+export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warning,award}:StageContext,world:T.Group,stage:'sea'|'acid') {
   const sea=stage==='sea'
   const group=()=>{
     const object=new T.Group()
@@ -10,8 +13,8 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
     return object
   }
   const water=box(world,sea?0x009dc8:0x68ce12,0,-5.3,-36,240,.6,250)
-  liquid(water,sea?29:38,stage)
-  const ripples=[]
+  const waterMap=liquid(water,sea?29:38,stage)
+  const ripples:ReturnType<typeof oval>[]=[]
   for(let i=0;i<130;i++) {
     const x=35*Math.sin(i*81)
     const z=8-i*.81
@@ -61,12 +64,20 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
     for(const part of [ring,burst]) part.material.emissive.set(color)
     return {period,ring,burst,next:period,laser:i===1}
   })
-  let mode,home,clock,hint,hasBottle,returning,launch
-  function reset(retry) {
+  let mode:''|'room'|'boat'|'island'='',hint=''
+  let home:Home,launch:Home|null=null
+  let clock=0,waveTime=0,hasBottle=false,returning=false
+  function waves(dt:number) {
+    waveTime+=dt
+    waterMap.offset.y=waveTime*.038
+    water.position.y=-5.3+.04*Math.sin(waveTime*3)
+    ripples.forEach((p,i)=>p.position.y=-5+.1*Math.sin(waveTime*3+i))
+  }
+  function reset(retry:boolean) {
     scene.background.set(sea?0x77dfff:0x413465)
     scene.fog.color.set(sea?0xc1f7ff:0xafa94b)
     mode=hint=''
-    clock=0
+    clock=waveTime=0
     launch=null
     returning=boat.visible=false
     roof.visible=sea
@@ -81,12 +92,10 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
       a.ring.visible=a.burst.visible=false
     }
   }
-  function hazard(dt,x,d,y,standing) {
+  function hazard(dt:number,x:number,d:number,y:number,standing:Surface|null) {
     clock+=dt
     hint=''
-    water.material.map.offset.y=clock*.038
-    water.position.y=-5.3+.04*Math.sin(clock*3)
-    ripples.forEach((p,i)=>p.position.y=-5+.1*Math.sin(clock*3+i))
+    waves(dt)
     if(sea) {
       bottle.position.y=.12+.14*Math.sin(clock*4)
       if(standing && Math.hypot(x+8,d-26)<1) {
@@ -104,6 +113,7 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
       return false
     }
     if(standing) launch=null
+    let hit=false
     for(const a of attacks) {
       const left=a.next-clock
       if(left<=2 && !a.ring.visible) {
@@ -116,17 +126,16 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
         a.burst.position.set(p.x,p.y+(a.laser?14:-2),p.z)
         a.burst.visible=true
         a.next+=a.period
-        if(Math.hypot(x-p.x,d+p.z)<1.15) return true
+        if(Math.hypot(x-p.x,d+p.z)<1.15) hit=true
       } else {
         a.burst.visible=a.next>a.period && left>a.period-.38
         if(a.ring.visible) hint=(a.laser?'Laser! ':'Kwas! ')+Math.ceil(left)+' s'
       }
     }
-    return false
+    return hit
   }
-  function travel(dt,dx,ds,yaw) {
-    clock+=dt
-    water.material.map.offset.y=clock*.038
+  function travel(dt:number,dx:number,ds:number,yaw:number) {
+    waves(dt)
     if(returning) {
       returning=boat.visible=false
       mode=''
@@ -174,8 +183,8 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
     reset,hazard,travel,
     get hint(){ return hint },
     get away(){ return !!mode },
-    takeoff(x,d,y,standing){ launch={x,d,y,standing} },
-    boat(x,d,y,standing) {
+    takeoff(x:number,d:number,y:number,standing:Surface){ launch={x,d,y,standing} },
+    boat(x:number,d:number,y:number,standing:Surface) {
       if(!hasBottle) return
       if(mode) {
         returning=true

@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { levels, shortcut, beamX } from '../src/levels.ts'
+import { levels, shortcut, beamX, type LevelId } from '../src/levels.ts'
 import { fall, stride, jumpSpeed, resolvePlatforms } from '../src/platforms.ts'
 
 const deck={a:-2,b:2,width:4,h:0,thickness:.44}
 test('Every registered level is reachable and has a unique shortcut',()=>{
   const visited=new Set()
-  for(let id='meadow';id;id=levels[id].next) {
+  for(let id:LevelId|null='meadow';id;id=levels[id].next) {
     assert.ok(!visited.has(id))
     visited.add(id)
     assert.equal(shortcut(levels[id].shortcut,true),id)

@@ -1,23 +1,28 @@
+import type { Placement } from './models.ts'
+import type { LevelId } from './levels.ts'
+import { element } from './dom.ts'
+type Motion=(time:number)=>void
+type Route={path:T.CatmullRomCurve3,markers:ReturnType<typeof oval>[]}
 import * as T from 'three'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { makeAnimator } from './animation.ts'
 import { islands, levels } from './levels.ts'
 import { shape, oval, box } from './render.ts'
-import { hero, dress, prop, liquid, wood, scatter, stoneCover } from './models.js'
+import { hero, dress, prop, liquid, wood, scatter, stoneCover } from './models.ts'
 
-function disk(parent,color,r,y,h,base=r) {
+function disk(parent:T.Object3D,color:number,r:number,y:number,h:number,base=r) {
   return shape(parent,new T.CylinderGeometry(r,base,h,32),color,0,y-h/2,0)
 }
 
-function landscape(id,land,color,motions) {
+function landscape(id:LevelId,land:T.Group,color:number,motions:Motion[]) {
   const rim=disk(land,0x5ae4df,2.69,-.74,.06)
   rim.material.emissive.set(0x115855)
   disk(land,0xccfcff,2.44,-.7,.08)
   stoneCover(disk(land,0xbe8464,2.1,-.18,.52,2.28))
   const top=disk(land,color,2.06,0,.24,2.15)
   if(id==='meadow' || id==='forest') {
-    const trees=[],flowers=[]
-    function plant(batch,x,z,size) {
+    const trees:Placement[]=[],flowers:Placement[]=[]
+    function plant(batch:Placement[],x:number,z:number,size:number) {
       const transform=new T.Matrix4().makeScale(size,size,size).setPosition(x,0,z)
       batch.push({transform,tint:new T.Color(0xffffff)})
     }
@@ -115,7 +120,7 @@ export function makeWorldMap() {
   const scene=new T.Scene()
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,100)
   const ocean=box(scene,0x2ec4de,0,-.91,0,105,.24,105)
-  liquid(ocean,16)
+  const oceanMap=liquid(ocean,16)
   scene.add(new T.HemisphereLight(0xfffaff,0xffdec9,1.85))
   const sun=new T.DirectionalLight(0xfff4de,2.25)
   sun.position.set(-6,15,7)
@@ -125,17 +130,19 @@ export function makeWorldMap() {
   sun.shadow.normalBias=.015
   sun.shadow.bias=-.0002
   scene.add(sun)
-  const paths=new Map()
-  const motions=[]
-  const nodes={}
-  for(const [id,[x,z,color]] of Object.entries(islands)) {
+  const paths=new Map<LevelId,Route>()
+  const motions:Motion[]=[]
+  const nodes:Record<string,T.Group>={}
+  for(const id of Object.keys(islands) as LevelId[]) {
+    const [x,z,color]=islands[id]
     const land=new T.Group()
     land.position.set(x,0,z)
     scene.add(land)
     landscape(id,land,color,motions)
     nodes[id]=land
   }
-  for(const [id,{next}] of Object.entries(levels)) {
+  for(const id of Object.keys(levels) as LevelId[]) {
+    const {next}=levels[id]
     if(!next) continue
     const a=nodes[id].position,b=nodes[next].position
     const middle=a.clone().lerp(b,.5)
@@ -159,12 +166,15 @@ export function makeWorldMap() {
   const ring=shape(scene,new T.TorusGeometry(.79,.055,8,48),0xffcf25,0,.125,0)
   ring.rotation.x=Math.PI/2
   ring.material.emissive.set(0xff9c10)
-  const label=document.querySelector('#route')
+  const label=element('#route')
+  const offset=new T.Vector3(0,22,18)
   const focus=new T.Vector3()
-  let route
+  let route:Route
 
-  function begin(from,to,costume) {
-    route=paths.get(from)
+  function begin(from:LevelId,to:LevelId,costume:number) {
+    const path=paths.get(from)
+    if(!path || levels[from].next!==to) throw new Error('Brak trasy z '+from+' do '+to)
+    route=path
     ring.position.copy(nodes[to].position).y=.13
     for(const {markers} of paths.values()) {
       for(const m of markers) m.material.color.set(0xfff8cf)
@@ -174,7 +184,7 @@ export function makeWorldMap() {
     actor.reset(Math.atan2(-dir.x,-dir.z))
     label.textContent=islands[from][3]+'  →  '+islands[to][3]
   }
-  function update(time,dt,aspect) {
+  function update(time:number,dt:number,aspect:number) {
     for(const move of motions) move(time)
     const travel=T.MathUtils.smoothstep(time,.43,2.69)
     const zoom=T.MathUtils.smoothstep(time,.1,1.72)
@@ -193,14 +203,14 @@ export function makeWorldMap() {
       m.scale.y=lit?.081:.035
     })
     ring.scale.setScalar(1+.12*Math.sin(time*8))
-    ocean.material.map.offset.y=time*.018
+    oceanMap.offset.y=time*.018
     const width=T.MathUtils.lerp(Math.max(27,16*aspect),Math.max(11,7.6*aspect),zoom)
     focus.set(0,0,-.8).lerp(traveler.position,zoom)
     camera.left=-width/2
     camera.right=width/2
     camera.top=width/(2*aspect)
     camera.bottom=-camera.top
-    camera.position.copy(focus).add(new T.Vector3(0,22,18))
+    camera.position.copy(focus).add(offset)
     camera.lookAt(focus)
     camera.updateProjectionMatrix()
   }

@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
-export const scene = new T.Scene()
-scene.background = new T.Color(0x89dcff)
-scene.fog = new T.Fog(0xadeaff, 18, 68)
+export const scene = Object.assign(new T.Scene(),{
+  background:new T.Color(0x89dcff),
+  fog:new T.Fog(0xadeaff, 18, 68)
+})
 export const camera = new T.PerspectiveCamera(54, 1, 0.05, 120)
 export const renderer = new T.WebGLRenderer({ antialias: true })
 renderer.shadowMap.enabled = true
