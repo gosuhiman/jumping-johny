@@ -1,16 +1,25 @@
 import * as T from 'three'
+import { makeAdventure } from './adventure.js'
 
 export function makeTreetops(context) {
   const world = new T.Group()
   context.scene.add(world)
   world.visible = false
   const sides = [false,true].map(back=>makeSide(context,world,back))
+  const stages = {}
   let side = 0
   let flip = 0
-  function start(atHoney=false) {
+  function start(atHoney=false,stage='forest') {
     world.visible = true
-    flip = side = 0
-    sides[1].world.visible = false
+    flip = 0
+    sides[side].world.visible=false
+    if(stage!=='forest') {
+      if(!stages[stage]) stages[stage]=sides.push(makeSide(context,world,true,stage))-1
+      side=stages[stage]
+      sides[side].start()
+      return
+    }
+    side=0
     sides[0].start(atHoney)
   }
   function update(dt,dx,ds,yaw) {
@@ -27,15 +36,19 @@ export function makeTreetops(context) {
       if(flip===1) flip=0
       return false
     }
-    if(!sides[side].update(dt,dx,ds,yaw)) return false
-    if(side===1) return true
+    const result=sides[side].update(dt,dx,ds,yaw)
+    if(!result) return false
+    if(side===1) return 'sea'
+    if(side>1) return result
     flip=.001
     return false
   }
-  return {world,start,update,jump(){ if(!flip) sides[side].jump() }}
+  return {world,start,update,get side(){ return sides[side].name },boat(){ sides[side].boat?.() },jump(){ if(!flip) sides[side].jump() }}
 }
 
-function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},parent,back) {
+function makeSide(context,parent,back,stage='forest') {
+  const {scene,box,oval,shape,hero,legs,shadow,camera,info,warning}=context
+  const extra=stage!=='forest'
   const world = new T.Group()
   world.visible = false
   parent.add(world)
@@ -119,7 +132,25 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
     stump(35.1,-.8)
   }
   rope(36.6,42,-.8)
-  deck(42,54,-.8,6)
+  deck(42,extra?51:54,-.8,6)
+  const blinking=[]
+  let finish=52
+  if(extra) {
+    deck(25,27,-.6,2,-8)
+    plank(52.5,-1.2,1)
+    stump(58.5,-1.4)
+    rope(60,64,-1.4)
+    deck(64,67,-1.4)
+    const count=stage==='sea'?4:6
+    for(let i=0;i<count;i++) {
+      const a=68+i*3.3
+      const platform=deck(a,a+2.25,-1.4,stage==='sea'?2.6:2,i%2?.55:-.55)
+      const light=box(platform,0x24ffee,0,-1.48,-a-1.125,1.8,.18,2,.05)
+      blinking.push({platform,light})
+    }
+    finish=68+count*3.3+3
+    deck(finish-3,finish+2,-1.4,5)
+  }
   const key = new T.Group()
   world.add(key)
   key.position.set(0,.79,4.8)
@@ -130,19 +161,20 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
   box(key,gold,.12,-.49,0,.36,.15,.16)
   const gate = new T.Group()
   world.add(gate)
-  gate.visible=!back
-  if(!back) for(const side of [-1,1]) box(world,0x753a26,side*2.85,1,-49,.42,4,1)
+  gate.visible=!back || extra
+  if(gate.visible) for(const side of [-1,1]) box(world,0x753a26,side*2.85,1,-49,.42,4,1)
   for(let n=-5;n<=5;n++) box(gate,0x2a4664,n*.49,.97,-49,.24,3.54,.35,.08)
   box(gate,gold,0,1,-49,5.6,.25,.44)
   if(back) {
-    box(world,0xffffff,0,.7,-52,.1,3,.1)
-    box(world,0xf13950,.7,1.8,-52,1.4,.85,.1)
+    box(world,0xffffff,0,extra?.1:.7,-finish,.1,3,.1)
+    box(world,0xf13950,.7,extra?1.2:1.8,-finish,1.4,.85,.1)
   } else {
     oval(world,gold,0,-.8,-52,2.1,.18,1.55)
     for(let i=0;i<8;i++) oval(world,0xff9200,1.8*Math.cos(i),-.72,-52+1.25*Math.sin(i),.32,.1,.32)
   }
-  box(world,0x80cc56,0,-34,-26,150,1,160)
-  for(let n=0;n<90;n++) {
+  const adventure=extra && makeAdventure(context,world,stage)
+  if(!extra) box(world,0x80cc56,0,-34,-26,150,1,160)
+  for(let n=0;!extra && n<90;n++) {
     const x = (n%2?1:-1)*(7+Math.random()*25)
     const z = 10-Math.random()*95
     const h = 12+Math.random()*16
@@ -152,12 +184,12 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
   }
 
   let x,d,y,vy,time,standing,climbing,unlocked,stars
-  function start(atHoney=false) {
+  function start(atHoney=false,retry=false) {
     world.visible = true
     x=d=y=vy=time=stars=0
     standing=surfaces.find(p=>p.platform===startDeck)
     climbing=false
-    unlocked=back || atHoney
+    unlocked=(back && !extra) || atHoney
     gate.position.y=unlocked ? 4 : 0
     key.visible=!unlocked
     if(atHoney) {
@@ -168,15 +200,30 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
     for(const board of boards) board.token.visible=true
     scene.background.set(back ? 0xffb594 : 0x82dbff)
     scene.fog.color.set(back ? 0xffdfbc : 0xc5efff)
+    if(extra) adventure.reset(retry)
   }
   function jump() {
-    if(standing && !climbing) {
+    if(standing && !climbing && !adventure?.away) {
+      if(extra) adventure.takeoff(x,d,y,standing)
       vy=8
       standing=null
     }
   }
   function update(dt,dx,ds,yaw) {
+    if(adventure?.away) {
+      const home=adventure.travel(dt,dx,ds,yaw)
+      if(!home) return false
+      ;({x,d,y,standing}=home)
+      vy=0
+      dt=0
+    }
     time+=dt
+    for(const [i,p] of blinking.entries()) {
+      const beat=stage==='sea'?.83:.71
+      const phase=(time/beat+i)%2
+      p.platform.visible=phase<1 || context.team.protected()
+      p.light.material.color.set(phase>.74?0xff455a:0x24ffee)
+    }
     for(const [n,b] of boards.entries()) {
       const pos=b.platform.position
       const phase = time*1.65+2.6-n*1.5+(back?3.5:0)
@@ -208,6 +255,7 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
       }
     }
     const floor=surfaces.find(p=>{
+      if(p.platform?.visible===false) return false
       if(d<p.a || d>p.b) return false
       if(p.round) return Math.hypot(x,d-(p.a+p.b)/2)<=1.5
       return Math.abs(x-(p.platform?.position.x||0))<=p.width/2
@@ -218,8 +266,10 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
       y=floor.h
       vy=0
     }
-    if(y < -7) {
-      start()
+    if(extra && adventure.hazard(dt,x,d,y,standing) && !context.team.protected()) return 'forest'
+    if(adventure?.away) return false
+    if(y < (extra?-5:-7)) {
+      start(false,true)
       return false
     }
     for(const b of boards) {
@@ -235,7 +285,7 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
       key.visible=false
     }
     if(unlocked) gate.position.y=Math.min(4,gate.position.y+dt*5)
-    shadow.visible=!!floor && !climbing
+    shadow.visible=!!floor && y>=floor.h && !climbing
     shadow.position.set(x,(floor?.h||0)+.03,-d)
     hero.position.set(x,y,-d)
     hero.rotation.set(0,dx||ds ? Math.atan2(-dx,ds) : yaw,standing?.rope ? -x : 0)
@@ -244,12 +294,18 @@ function makeSide({scene,box,oval,shape,hero,legs,shadow,camera,info,warning},pa
     const h=y-Math.max(0,vy*(8-vy)/22)*.3
     camera.position.set(x+5.4*Math.sin(yaw),h+5.1,5.4*Math.cos(yaw)-d)
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))
-    const done=unlocked && !!standing && (back ? d>=51 : Math.hypot(x/2.1,(d-52)/1.55)<=1)
+    const done=unlocked && !!standing && (back ? d>=finish-1 : Math.hypot(x/2.1,(d-52)/1.55)<=1)
+    if(extra) {
+      info.textContent=(done?'Brawo!':stage==='sea'?'Morze':'Kwas')+'  ★ '+stars+'/'+boards.length
+      warning.textContent=adventure.hint || (d>40 && !unlocked?'Klucz został za startem!':
+        d>62?'Skacz w rytm błysków!':d>19 && d<24?'Wspinaj się po miodzie!':'')
+      return done && (stage==='sea'?'acid':true)
+    }
     info.textContent=(done && back?'Brawo! Meta!':back?'Upu-upu · 2':'Upu-upu · 1')+'  ★ '+stars+'/3'
     warning.textContent=done?'':!back && unlocked && d<1?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
       d>19 && d<24?'Miód! Idź prosto na żółtą ścianę':
       d>40 ? (back?'Do flagi!':unlocked?'Wejdź na miód za bramą!':'Znajdź złoty klucz!'):''
     return done
   }
-  return {world,start,jump,update}
+  return {world,start,jump,update,name:stage+back,boat(){ if(extra && standing) adventure.boat(x,d,y,standing) }}
 }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
+import { makeTeam } from './team.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -85,7 +86,7 @@ for(const [sx,d,h] of [[4.5,5,6],[4.6,8,7],[4.5,11,5],[4.4,14,7],
   pillar.rotation.y=d
 }
 for(const [sx,d,r] of stones) {
-  shape(volcano,new T.CylinderGeometry(r,r+.6,6,12),0x43304e,sx,-3,-d)
+  shape(volcano,new T.CylinderGeometry(r,r+.6,5.82,12),0x43304e,sx,-3.09,-d)
   shape(volcano,new T.CylinderGeometry(r,r,.18,12),0xb595a5,sx,-.09,-d)
   shape(volcano,new T.TorusGeometry(r*.83,.04,6,28),0x704056,sx,.02,-d).rotation.x=Math.PI/2
 }
@@ -493,16 +494,35 @@ for(const side of [-1,1]) {
   oval(braids,hair,side*.49,1.1,.23,.15,.21,.15)
   oval(braids,0xffd21f,side*.48,1.23,.2,.17,.07,.17)
 }
-const shirt = hero.children.filter(part=>part.material?.color.getHex()===0xff512d)
-const preview = hero.clone()
-scene.add(preview)
-for(const part of shirt) {
-  const copy = preview.children[hero.children.indexOf(part)]
-  copy.material=part.material.clone()
-  copy.material.color.set(0x008e87)
+hero.traverse(part=>{
+  if(part.material) part.userData.original=part.material.color.getHex()
+})
+function dress(model,index) {
+  model.children[hero.children.indexOf(braids)].visible=index===1
+  model.traverse(part=>{
+    if(!part.material) return
+    const color=part.userData.original
+    const eye=color===hair && part.position.z<0
+    part.visible=index<2 || color!==hair || eye
+    part.material.color.set(index===3 || (index===2 && color!==skin)?0x080918:
+      index===1 && color===0xff512d?0x008e87:color)
+    if(eye) {
+      part.material.emissive.set(index===3?0x009dff:0)
+      part.scale.set(index===3?.105:.047,index===2?.036:.072,.036)
+      part.rotation.z=index===2?Math.sign(part.position.x)*.42:0
+    }
+  })
 }
-preview.position.set(.98,0,0)
-preview.rotation.y=Math.PI
+const preview=new T.Group()
+scene.add(preview)
+for(let i=0;i<4;i++) {
+  const copy=hero.clone()
+  copy.traverse(part=>{ if(part.material) part.material=part.material.clone() })
+  dress(copy,i)
+  copy.position.x=(i-1.5)*1.95
+  copy.rotation.y=Math.PI
+  preview.add(copy)
+}
 const keys = new Set()
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
@@ -774,13 +794,18 @@ function reset(i) {
   won = false
   keys.clear()
 }
-const treetops = makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,warning})
-function startTreetops(atHoney=false) {
+let costume=0
+const team=makeTeam(scene,preview,keys,()=>{
+  if(!basketMode) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))
+})
+const treetops = makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,warning,team,
+  award(){ points+=5; showPoints() }})
+function startTreetops(atHoney=false,stage='forest') {
   startLevel(3)
   purple.visible=false
   hearts.hidden=true
   warning.textContent=''
-  treetops.start(atHoney)
+  treetops.start(atHoney,stage)
   showPoints()
 }
 const nextStage = document.querySelector('#nextStage')
@@ -834,43 +859,67 @@ window.addEventListener('mousemove',e=>{
 const localPreview = import.meta.env.DEV && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)
 const pick = document.querySelector('#pick')
 function newGame() {
+  team.leave()
   points=0
   loot.visible=true
   startLevel(0)
   pick.hidden=false
   preview.visible=true
-  shadow.visible=braids.visible=false
-  for(const part of shirt) part.material.color.set(0xff512d)
+  shadow.visible=hero.visible=false
   hero.position.set(-.98,0,0)
   hero.rotation.set(0,Math.PI,0)
   for(const leg of legs) leg.rotation.x=0
 }
-function chooseHero(girl) {
+function chooseHero(index) {
+  costume=index
   pick.hidden=true
   preview.visible=false
-  braids.visible=girl
-  for(const part of shirt) part.material.color.set(girl?0x008e87:0xff512d)
+  hero.visible=shadow.visible=true
+  dress(hero,index)
   keys.clear()
   enableAudio()
   update(0)
 }
-document.querySelector('#boy').onclick=()=>chooseHero(false)
-document.querySelector('#girl').onclick=()=>chooseHero(true)
+document.querySelectorAll('#pick button').forEach((button,index)=>button.onclick=()=>chooseHero(index))
+const basketScreen=document.querySelector('#loading')
+let basketMode=false
 newGame()
 document.querySelector('#skyShortcut').hidden = !localPreview
 window.addEventListener('keydown', e => {
   if(e.repeat) return
+  if(e.code==='KeyL' || basketMode) {
+    if(e.code==='KeyL' || e.code==='KeyI') {
+      basketMode=e.code==='KeyL'
+      basketScreen.hidden=!basketMode
+      basketScreen.querySelector('strong').hidden=true
+      basketScreen.querySelector('p').textContent='★ 0'
+      keys.clear()
+    }
+    return
+  }
   if(e.code==='KeyB') return newGame()
   if(!pick.hidden) {
-    if(e.code==='KeyT'||e.code==='KeyJ') chooseHero(e.code==='KeyJ')
+    const index=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code)
+    if(index>=0) chooseHero(index)
+    if(e.code==='KeyJ') chooseHero(1)
+    if(e.code==='KeyT') {
+      chooseHero(0)
+      startTreetops(false,'sea')
+    }
     return
   }
   enableAudio()
-  if(!nextStage.hidden && (e.code==='KeyA'||e.code==='KeyT')) {
+  if(e.code==='KeyG') return team.toggle()
+  if(e.code==='KeyH') return team.help()
+  if(team.relay(e.code,true)) return
+  if(!nextStage.hidden && (e.code==='KeyA'||e.code==='KeyN')) {
     chooseStage(e.code==='KeyA')
     return
   }
   keys.add(e.code)
+  if(e.code==='KeyT') startTreetops(false,'sea')
+  if(localPreview && e.code==='KeyK') startTreetops(false,'acid')
+  if(e.code==='KeyO' && treetops.world.visible && !won) treetops.boat()
   if(localPreview && e.code==='KeyF') startTreetops()
   if(localPreview && e.code==='KeyU') startTreetops(true)
   if(localPreview && e.code==='KeyC') startLevel(1)
@@ -891,12 +940,15 @@ window.addEventListener('keydown', e => {
     grounded=false
   }
 })
-window.addEventListener('keyup', e => keys.delete(e.code))
+window.addEventListener('keyup', e => {
+  team.relay(e.code,false)
+  keys.delete(e.code)
+})
 window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   if(!pick.hidden) {
-    camera.position.set(0,1.75,Math.max(4.4,4/camera.aspect))
+    camera.position.set(0,1.75,Math.max(4.4,8.5/camera.aspect))
     camera.lookAt(0,.94,0)
     return
   }
@@ -919,7 +971,9 @@ function update(dt, elapsed = dt) {
   const dx = right*Math.cos(yaw)-forward*Math.sin(yaw)
   const ds = forward*Math.cos(yaw)+right*Math.sin(yaw)
   if(treetops.world.visible) {
-    won=treetops.update(dt,dx,ds,yaw)
+    const result=treetops.update(dt,dx,ds,yaw)
+    if(typeof result==='string') startTreetops(false,result)
+    else won=!!result
     return
   }
   const stride = 4.8*dt/Math.max(1,Math.hypot(dx,ds))
@@ -937,9 +991,10 @@ function update(dt, elapsed = dt) {
   foliage.visible=level!==0 || treeX>2.65 || depth< -2 || depth>7
   hollow.visible=inTree && depth>1.7
   door.visible=!hollow.visible
-  shadow.visible=i>=0 || !!stone || inTree
+  const overPlatform=i>=0 || !!stone || inTree
+  grounded=overPlatform && lastY>=0 && y<=0
+  shadow.visible=overPlatform && (grounded || y>=0)
   shadow.position.set(x,.04,-s)
-  grounded=shadow.visible && lastY>=0 && y<=0
   if(level<=1) guardHit(elapsed,lastY)
   if(grounded) {
     y=speed=0
@@ -1025,8 +1080,13 @@ function update(dt, elapsed = dt) {
 }
 let previous=performance.now()
 renderer.setAnimationLoop(time => {
+  if(basketMode) {
+    previous=time
+    return
+  }
   const elapsed = Math.max(0,Math.min(.25,(time-previous)/1000))
   update(Math.min(.04,elapsed),elapsed)
+  team.update(hero,costume,treetops.world.visible?'tree'+treetops.side:level)
   if (volcano.visible) {
     bigCoin.rotation.z=time*.003
     lava.position.y = -6.5 + .08*Math.sin(time*.003)
@@ -1036,5 +1096,5 @@ renderer.setAnimationLoop(time => {
   }
   previous=time
   renderer.render(scene,camera)
-  document.querySelector('#loading')?.remove()
+  basketScreen.hidden=true
 })

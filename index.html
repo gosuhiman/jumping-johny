@@ -10,7 +10,9 @@ header,footer,#info{position:absolute;background:#153655eb;border:3px solid whit
 header{top:22px;left:24px;font-size:26px;font-weight:1000;letter-spacing:-1px;transform:rotate(-3deg)}
 em,b{color:#ffdc4a}
 #info{top:22px;right:24px}
-#treasure{position:absolute;top:97px;left:25px;padding:7px 14px;border-radius:20px;background:#302050ed;color:#ffdd55}
+#treasure,#team{position:absolute;top:97px;left:25px;padding:7px 14px;border-radius:20px;background:#302050ed;color:#ffdd55}
+#team{top:auto;bottom:84px;font-size:15px;color:white}
+footer{max-width:96vw;box-sizing:border-box;text-align:center}
 #hearts.boost{font-size:clamp(18px,3vw,34px);letter-spacing:1px}
 #cloudTimer{position:absolute;right:26px;top:82px;width:210px;height:20px;accent-color:#ffb500}
 #lives{position:absolute;top:15px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 2px 3px #16244c}
@@ -30,36 +32,37 @@ em,b{color:#ffdc4a}
 #pick{position:fixed;inset:0;text-align:center;background:linear-gradient(#14355d88,transparent 35%,transparent 65%,#142853cc)}
 #pick h1{margin:8vh auto 0;font-size:clamp(32px,7vh,74px);text-shadow:0 5px #1c3561}
 #pick h2{margin:10px;text-shadow:0 2px 6px #14355d}
-#pick div{position:absolute;bottom:12vh;left:50%;transform:translateX(-50%);display:flex;gap:4vw}
+#pick div{position:absolute;bottom:12vh;left:5%;width:90%;display:flex;justify-content:center;flex-wrap:wrap;gap:1vw}
 #pick button{cursor:pointer;background:#19365d;color:white;border:3px solid white;border-radius:20px;box-shadow:0 5px #102541;padding:14px 22px;white-space:nowrap;font:bold clamp(14px,3vh,28px) "Segoe UI",sans-serif}
 #pick button:hover{background:#3d528f}
 body:has(#pick:not([hidden])) :is(header,footer,#info,#lives,#treasure){display:none}
 .half{background:linear-gradient(90deg,#ff3157 50%,black 50%);background-clip:text;color:transparent}
 @media(max-width:820px){#lives{top:85px}}
-footer{bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:clamp(12px,2vw,18px)}
+footer{bottom:22px;left:50%;transform:translateX(-50%);width:max-content;font-size:clamp(12px,1.55vw,18px)}
 </style>
 </head>
 <body>
 <header>Jumping <em>Johny</em></header>
 <div id="treasure">Skarby · 0</div>
+<div id="team" hidden></div>
 <div id="lives"><div id="hearts">♥♥♥</div><div id="warning"></div></div>
 <div id="info">Do flagi!</div>
 <progress id="cloudTimer" aria-label="Czas do zniknięcia chmurki" max="1" value="1" hidden></progress>
-<footer><b>WASD / strzałki</b> ruch　 <b>Spacja</b> skok　 <span id="skyShortcut" hidden><b>C</b> Lawa　 <b>P</b> Niebo　 <b>Y</b> Macki　 <b>F</b> Upu-upu　 <b>U</b> Miód　 </span><b>R</b> Łąka　 <b>B</b> Nowa gra</footer>
+<footer><b>WASD</b> ruch　 <b>Spacja</b> skok　 <span id="skyShortcut" hidden><b>C</b> Lawa　 <b>P</b> Niebo　 <b>Y</b> Macki　 <b>F</b> Upu-upu　 <b>U</b> Miód　 <b>K</b> Kwas　 </span><b>T</b> Morze　 <b>R</b> Łąka　 <b>B</b> Nowa gra</footer>
 <div id="pick">
   <h1>Jumping <em>Johny</em></h1>
   <h2>Wybierz postać</h2>
-  <div><button id="boy"><b>T</b> · Chłopak</button><button id="girl"><b>J</b> · Dziewczyna</button></div>
+  <div><button id="boy"><b>1</b> · Chłopak</button><button id="girl"><b>J</b> · Dziewczyna</button><button id="agent"><b>3</b> · Podejrzany</button><button id="shade"><b>4</b> · Cień</button></div>
 </div>
 <div id="nextStage" hidden role="dialog" aria-labelledby="question">
   <section>
     <b>Brawo! Kraina Macek za Tobą!</b>
     <h2 id="question">Czy chcesz zagrać w nowy etap?</h2>
     <button id="yes">A · Tak</button>
-    <button id="no">T · Nie</button>
+    <button id="no">N · Nie</button>
   </section>
 </div>
-<div id="loading">Ładowanie gry…<p>A / D · Łap gwiazdki</p><span id="falling">★</span><span id="catcher">🧺</span></div>
+<div id="loading"><strong>Ładowanie gry…</strong><p>A / D · Łap gwiazdki</p><span id="falling">★</span><span id="catcher">🧺</span></div>
 <script>
   (() => {
     const screen = document.querySelector('#loading')
@@ -71,10 +74,13 @@ footer{bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap;font-s
     const up = e => held.delete(e.code)
     window.addEventListener('keydown',down)
     window.addEventListener('keyup',up)
+    window.addEventListener('blur',()=>held.clear())
     function frame(now) {
-      if(!screen.isConnected) {
-        window.removeEventListener('keydown',down)
-        window.removeEventListener('keyup',up)
+      if(screen.hidden) {
+        held.clear()
+        score=0
+        last=now
+        requestAnimationFrame(frame)
         return
       }
       const dt = (now-last)/1000
