@@ -600,8 +600,18 @@ for(let i=0;i<coords.count;i++) {
   coords.setXYZ(i,x,2.526+coords.getY(i)+.06*Math.sin(4*x),.134*Math.sin(5*x))
 }
 banner.computeVertexNormals()
-mesh(flag,banner,'Banner',0xff3157).material.side=T.DoubleSide
-badge(flag,.464,2.554,.145,2.41)
+const finishCloth=banner.toNonIndexed()
+const checks=[]
+for(let row=0;row<4;row++) {
+  for(let col=0;col<24;col++) {
+    const color=new T.Color((row+Math.floor(col/4))%2?0x151527:0xffffff)
+    for(let i=0;i<6;i++) checks.push(...color.toArray())
+  }
+}
+finishCloth.setAttribute('color',new T.Float32BufferAttribute(checks,3))
+const bannerMaterial=mesh(flag,finishCloth,'Banner',0xffffff).material
+bannerMaterial.vertexColors=true
+bannerMaterial.side=T.DoubleSide
 
 const speedboat=asset('Speedboat')
 function bow(p,a) {
