@@ -136,14 +136,15 @@ for(const side of [-1,1]) {
   bead(head,'Skin',skin,s*.46,1.237,0,.084,.104,.082)
   bead(head,'Ear',0xf98057,s*.485,1.237,-.047,.042,.063,.039)
   bead(face,'Blush',0xfa7f64,s*.287,1.211,-.288,.067,.033,.016).rotation.y=-s*.69
-  bead(head,'Eyes',ink,s*.183,1.316,-.365,.061,.092,.032)
-  bead(face,'Glint',0xffffff,s*.183+.015,1.354,-.397,.019,.022,.009)
+  const eye=group(head,s<0?'EyeL':'EyeR',s*.183,1.316,-.365)
+  bead(eye,'Eyes',ink,0,0,0,.061,.092,.032)
+  bead(eye,'Glint',0xffffff,.015,.038,-.032,.019,.022,.009)
   bead(face,'Brow',brown,s*.18,1.465,-.367,.081,.021,.014).rotation.z=s*.11
   for(let j=0;j<3;j++) {
     const x=.245+.03*j
     bead(face,'Freckle',0xb6553f,s*x,1.219+.013*(j%2),-.334+.022*j,.009,.009,.009)
   }
-  bead(face,'Iris',0x94502c,s*.183,1.272,-.393,.034,.015,.006)
+  bead(eye,'Iris',0x94502c,0,-.044,-.028,.034,.015,.006)
   for(let i=0;i<3;i++) {
     bead(braids,'HairTint',brown,s*(.467+.05*i),1.37-.14*i,.15,.147-i*.017,.154,.13)
   }
@@ -154,7 +155,7 @@ for(const side of [-1,1]) {
   bead(hero,'Strap',navy,s*.226,.695,-.257,.032,.016,.008)
   seam(hero,'Cord',cream,.012,[[s*.105,.925,-.219],[s*.086,.837,-.209],[s*.102,.758,-.229]])
   bead(hero,'Trim',gold,s*.102,.754,-.23,.019,.032,.019)
-  const arm=group(hero,s<0?'ArmL':'ArmR',s*.29,.856,0)
+  const arm=joint(hero,s<0?'ArmL':'ArmR',s*.29,.856,0)
   arm.rotation.z=s*.57
   sculpt(arm,'Jacket',cloth,[[-.366,0,0],[-.34,.115,.118],[-.18,.124,.135],[-.02,.134,.142],[.075,.086,.084],[.1,0,0]],16)
   bead(arm,'Trim',gold,0,-.326,0,.124,.06,.124)
@@ -173,7 +174,7 @@ for(const side of [-1,1]) {
   }
   bead(arm,'Skin',skin,0,-.427,-.015,.12,.136,.115)
   bead(arm,'Skin',skin,-s*.047,-.407,-.105,.056,.069,.061)
-  const leg=group(hero,s<0?'LegL':'LegR',s*.164,.425,0)
+  const leg=joint(hero,s<0?'LegL':'LegR',s*.164,.425,0)
   sculpt(leg,'Denim',navy,[[-.31,0,0],[-.257,.118,.123],[-.14,.136,.139],[0,.144,.158],[.05,0,0]],16)
   sculpt(leg,'Shoe',0xc83127,[
     [-.4,0,0],[-.37,.15,.209,0,-.055],[-.31,.148,.212,0,-.06],
@@ -184,6 +185,9 @@ for(const side of [-1,1]) {
   seam(leg,'Piping',cream,.012,[[s*.117,-.31,-.17],[s*.15,-.301,-.071],[s*.123,-.27,.048]])
   for(const z of [-.178,-.136]) bead(leg,'Lace',cream,0,-.221+z*.33,z,.093,.017,.024)
 }
+const packParts=hero.children.length
+braids.position.y=1.37
+for(const tuft of braids.children) tuft.position.y-=1.37
 // A bellows pocket, flap and embroidered star on the back of the pack.
 sculpt(hero,'Pack',0x1254ad,[
   [.412,0,0],[.445,.226,.13],[.52,.279,.164],[.814,.28,.158],[.91,.222,.136],[.942,0,0]
@@ -203,6 +207,8 @@ for(let i=0;i<10;i++) {
 }
 star.closePath()
 mesh(hero,new T.ExtrudeGeometry(star,{depth:.012,bevelSize:.006,bevelThickness:.004,bevelSegments:1}),'Trim',gold,0,.608,.46)
+const pack=group(hero,'Satchel',0,.86,.21)
+for(const part of hero.children.slice(packParts,-1)) pack.attach(part)
 // Cień has its own hood, mantle and limbs. The joints match the explorer rig.
 const shade=group(explorer,'Shade')
 const night=0x0b0a10, fold=0x1c1923, piping=0x302a34
@@ -258,7 +264,7 @@ sculpt(shade,'Midnight',night,[
 ])
 sculpt(shade,'Sash',fold,[[.492,.28,.218],[.54,.27,.216],[.597,.259,.211]],24,(p,a)=>{p.y+=.038*Math.sin(a)})
 for(const s of [-1,1]) {
-  const arm=group(shade,s<0?'ShadeArmL':'ShadeArmR',s*.29,.856,0)
+  const arm=joint(shade,s<0?'ShadeArmL':'ShadeArmR',s*.29,.856,0)
   arm.rotation.z=s*.48
   sculpt(arm,'Midnight',night,[
     [-.366,0,0],[-.33,.104,.113],[-.221,.131,.131],[-.123,.125,.129],
@@ -267,7 +273,7 @@ for(const s of [-1,1]) {
   bead(arm,'HoodEdge',fold,0,-.425,-.018,.113,.133,.119)
   bead(arm,'HoodEdge',fold,-s*.058,-.409,-.11,.044,.063,.052)
   sculpt(arm,'Seam',piping,[[-.356,.133,.128],[-.311,.14,.132],[-.235,.133,.131]],16)
-  const leg=group(shade,s<0?'ShadeLegL':'ShadeLegR',s*.164,.425,0)
+  const leg=joint(shade,s<0?'ShadeLegL':'ShadeLegR',s*.164,.425,0)
   sculpt(leg,'Midnight',night,[
     [-.31,0,0],[-.28,.116,.13],[-.135,.129,.143],[.006,.144,.146],[.07,0,0]
   ],16)
@@ -277,7 +283,7 @@ for(const s of [-1,1]) {
   ],20)
   bead(leg,'Void',0x01010b,0,-.385,-.061,.153,.045,.228)
 }
-const cape=group(shade,'Mantle',0,.896,.131)
+const cape=joint(shade,'Mantle',0,.896,.131)
 sculpt(cape,'MantleCloth',0x18151f,[
   [-.676,.511,.086,0,.298],[-.54,.451,.09,0,.274],[-.315,.361,.094,0,.183],
   [-.147,.337,.11,0,.12],[.024,.28,.121,0,.059],[.056,0,0,0,.014]
@@ -290,6 +296,81 @@ for(let i=0;i<3;i++) {
   const scarf=bead(shade,i===1?'Seam':'HoodEdge',i===1?piping:fold,0,.887+.054*i,.012,.399,.093,.316)
   scarf.rotation.z=i===1?.121:-.102
 }
+function joint(parent,name,x,y,z) {
+  const bone=new T.Bone()
+  bone.name=name
+  bone.position.set(x,y,z)
+  parent.add(bone)
+  return bone
+}
+
+// Keep rigid accessories on the joints. Blend cloth across each bend in bind space.
+function rig(body,prefix) {
+  const pieces=[...body.children]
+  const hips=joint(body,prefix+'Hips',0,.425,0)
+  const spine=joint(hips,prefix+'Spine',0,.05,0)
+  const neck=joint(spine,prefix+'Neck',0,.48,0)
+  for(const part of pieces) {
+    if(part===head || part===hood) neck.attach(part)
+    else if(part.name.startsWith(prefix+'Leg')) hips.attach(part)
+    else spine.attach(part)
+  }
+  const skins=[]
+  function bend(part,bones,centers,blend) {
+    const geometry=part.geometry
+    const indices=[], weights=[]
+    const pos=geometry.attributes.position
+    for(let i=0;i<pos.count;i++) {
+      const d=-pos.getY(i)
+      const index=centers.length===2 && d>centers[0]+blend?1:0
+      const t=T.MathUtils.smoothstep(d,centers[index]-blend,centers[index]+blend)
+      indices.push(bones[index],bones[index+1])
+      weights.push(1-t,t,0,0)
+    }
+    part.updateWorldMatrix(true,false)
+    geometry.applyMatrix4(part.matrixWorld)
+    geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4))
+    const skin=new T.SkinnedMesh(geometry,part.material)
+    part.removeFromParent()
+    body.add(skin)
+    skins.push({skin,indices})
+  }
+  for(const side of ['L','R']) {
+    const arm=body.getObjectByName(prefix+'Arm'+side)
+    const [sleeve,...accessories]=arm.children
+    const elbow=joint(arm,prefix+'Elbow'+side,0,-.195,0)
+    const wrist=joint(elbow,prefix+'Wrist'+side,0,-.16,0)
+    for(const part of accessories) {
+      if(part.position.y<-.38) wrist.attach(part)
+      else elbow.attach(part)
+    }
+    bend(sleeve,[arm,elbow],[.195],.102)
+    const leg=body.getObjectByName(prefix+'Leg'+side)
+    const [pants,...shoes]=leg.children
+    const knee=joint(leg,prefix+'Knee'+side,0,-.155,0)
+    const ankle=joint(knee,prefix+'Ankle'+side,0,-.14,0)
+    for(const part of shoes) ankle.attach(part)
+    bend(pants,[leg,knee],[.155],.084)
+  }
+  if(body===shade) {
+    const cloth=cape.children[0]
+    const mid=joint(cape,'CapeMid',0,-.24,.146)
+    const hem=joint(mid,'CapeHem',0,-.214,.092)
+    bend(cloth,[cape,mid,hem],[.24,.454],.101)
+  }
+  const bones=[]
+  hips.traverse(part=>{ if(part.isBone) bones.push(part) })
+  cast.updateMatrixWorld(true)
+  const skeleton=new T.Skeleton(bones)
+  for(const {skin,indices} of skins) {
+    const ids=[]
+    for(let i=0;i<indices.length;i+=2) ids.push(bones.indexOf(indices[i]),bones.indexOf(indices[i+1]),0,0)
+    skin.geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4))
+    skin.bind(skeleton)
+  }
+}
+rig(hero,'')
+rig(shade,'Shade')
 await bake(cast,'explorer')
 
 character=false

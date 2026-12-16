@@ -48,7 +48,7 @@ export function makeTreetops(context) {
 }
 
 function makeSide(context,parent,back,stage='forest') {
-  const {scene,box,oval,shape,hero,legs,camera,info,warning}=context
+  const {scene,box,oval,shape,hero,actor,camera,info,warning}=context
   const extra=stage!=='forest'
   const world = new T.Group()
   world.visible = false
@@ -169,6 +169,7 @@ function makeSide(context,parent,back,stage='forest') {
 
   let x,d,y,vy,time,standing,climbing,unlocked,stars
   function start(atHoney=false,retry=false) {
+    actor.reset()
     world.visible = true
     x=d=y=vy=time=stars=0
     standing=surfaces.find(p=>p.platform===startDeck)
@@ -270,9 +271,8 @@ function makeSide(context,parent,back,stage='forest') {
     }
     if(unlocked) gate.position.y=Math.min(4,gate.position.y+dt*5)
     hero.position.set(x,y,-d)
-    hero.rotation.set(0,dx||ds ? Math.atan2(-dx,ds) : yaw,standing?.rope ? -x : 0)
-    legs[0].rotation.x=climbing ? Math.sin(time*12) : standing ? Math.sin(d*3)*.5 : .6
-    legs[1].rotation.x=-legs[0].rotation.x
+    const pose=climbing?'climb':standing?.rope?'rope':standing?'ground':'air'
+    actor.move(pose,dx,ds,vy,standing?.rope?-x:0,climbing?0:undefined)
     const h=y-Math.max(0,vy*(8-vy)/22)*.3
     camera.position.set(x+5.4*Math.sin(yaw),h+5.1,5.4*Math.cos(yaw)-d)
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))

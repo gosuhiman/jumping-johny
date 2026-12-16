@@ -1,3 +1,6 @@
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
+import { makeAnimator } from './animation.js'
+
 // Players opt in separately in windows of the same browser profile.
 export function makeTeam(scene,preview,keys,jump) {
   const label=document.querySelector('#team')
@@ -43,15 +46,16 @@ export function makeTeam(scene,preview,keys,jump) {
       }
       if(!peer || peer.index!==data.index) {
         if(peer) remove(peer)
-        const body=preview.children[data.index].clone()
+        const body=cloneRig(preview.children[data.index])
         scene.add(body)
-        peer={body,id:data.id,index:data.index}
+        peer={body,id:data.id,index:data.index,actor:makeAnimator(body)}
         peers.set(data.id,peer)
       }
       peer.stage=data.stage
       peer.last=performance.now()
       peer.body.position.fromArray(data.position)
       peer.body.rotation.y=data.angle
+      if(data.pose) peer.actor.tick(0,data.pose)
       peer.body.visible=stage===peer.stage
     }
   }
@@ -64,7 +68,7 @@ export function makeTeam(scene,preview,keys,jump) {
   }
   window.addEventListener('blur',()=>controls.forEach(key=>relay(key,false)))
   window.addEventListener('pagehide',leave)
-  function update(hero,index,current) {
+  function update(hero,index,current,pose) {
     stage=current
     label.hidden=!hero.visible
     if(!channel) {
@@ -78,7 +82,7 @@ export function makeTeam(scene,preview,keys,jump) {
     }
     if(now-last>40) {
       last=now
-      channel.postMessage({id,stage,index,position:hero.position.toArray(),angle:hero.rotation.y})
+      channel.postMessage({id,stage,index,position:hero.position.toArray(),angle:hero.rotation.y,pose})
     }
     label.textContent=shield>now?'Pomoc! Bezpieczne platformy i ochrona przed kwasem':
       !peers.size?'Naciśnij G w drugim oknie gry · G wyłącza połączenie':

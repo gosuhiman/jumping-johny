@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { prop, liquid, stoneCover, wood } from './models.js'
 
-export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warning,award},world,stage) {
+export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warning,award},world,stage) {
   const sea=stage==='sea'
   const group=()=>{
     const object=new T.Group()
@@ -133,6 +133,7 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
       return home
     }
     const p=hero.position
+    const prevX=p.x,prevZ=p.z
     const speed=(mode==='boat'?10:4.8)*dt/Math.max(1,Math.hypot(dx,ds))
     const x=p.x+dx*speed-islandX
     const z=p.z-ds*speed+islandD
@@ -160,8 +161,9 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warnin
         if(!sea) returning=true
       }
     }
-    hero.rotation.set(0,mode==='boat'?yaw:Math.atan2(-dx,ds),0)
-    legs[0].rotation.x=legs[1].rotation.x=0
+    if(mode==='boat') actor.move('boat',0,0,0,-dx*.12,yaw)
+    else if(prevX===p.x && prevZ===p.z) actor.move('ground')
+    else actor.move('ground',dx,ds)
     camera.position.set(p.x+6*Math.sin(yaw),p.y+6,p.z+6*Math.cos(yaw))
     camera.lookAt(p.x,p.y+.4,p.z)
     info.textContent=mode==='boat'?'Motorówka':sea?'Wyspa':'Tajna komnata'

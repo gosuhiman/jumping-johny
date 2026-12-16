@@ -21,6 +21,7 @@ footer{max-width:96vw;box-sizing:border-box;text-align:center}
 #warning:empty{display:none}
 #loading{position:fixed;inset:0;z-index:5;text-align:center;padding-top:12vh;background:linear-gradient(#231958,#6042bd)}
 #loading span{position:absolute;left:50%;transform:translateX(-50%);font-size:44px}
+#retry{font:inherit;color:#231958;background:#ffdc4a;border:2px solid white;padding:10px 20px;border-radius:20px;cursor:pointer}
 #catcher{bottom:6%;color:#70edff}
 #falling{color:#ffdc4a}
 #nextStage{position:fixed;inset:0;background:#16074280;place-items:center}
@@ -62,10 +63,40 @@ footer{bottom:22px;left:50%;transform:translateX(-50%);width:max-content;font-si
     <button id="no">N · Nie</button>
   </section>
 </div>
-<div id="loading"><strong>Ładowanie gry…</strong><p>A / D · Łap gwiazdki</p><span id="falling">★</span><span id="catcher">🧺</span></div>
+<div id="loading">
+  <strong role="status">Ładowanie gry…</strong>
+  <button id="retry" hidden>Spróbuj ponownie</button>
+  <p>A / D · Łap gwiazdki</p>
+  <span id="falling">★</span><span id="catcher">🧺</span>
+</div>
 <script>
   (() => {
     const screen = document.querySelector('#loading')
+    const retry = document.querySelector('#retry')
+    const message = screen.querySelector('strong')
+    retry.onclick = () => location.reload()
+    function offerRetry(text) {
+      message.textContent=text
+      retry.hidden=false
+    }
+    const slow=setTimeout(()=>offerRetry('Ładowanie trwa dłużej niż zwykle.'),12000)
+    function failed() {
+      clearTimeout(slow)
+      offerRetry('Nie udało się uruchomić gry.')
+    }
+    screen.addEventListener('stopped',()=>{
+      clearTimeout(slow)
+      screen.hidden=message.hidden=false
+      offerRetry('Gra została przerwana.')
+    })
+    window.addEventListener('error',failed)
+    window.addEventListener('unhandledrejection',failed)
+    screen.addEventListener('ready',()=>{
+      clearTimeout(slow)
+      window.removeEventListener('error',failed)
+      window.removeEventListener('unhandledrejection',failed)
+      retry.hidden=message.hidden=screen.hidden=true
+    },{once:true})
     const basket = document.querySelector('#catcher')
     const star = document.querySelector('#falling')
     let x = 50, y = 20, target = 42, score = 0, last = performance.now()

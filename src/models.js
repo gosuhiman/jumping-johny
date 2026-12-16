@@ -99,11 +99,6 @@ export function liquid(part,tiles,kind='sea') {
 }
 
 export const hero=cast.scene.getObjectByName('Explorer')
-const pair=name=>['L','R'].map(side=>hero.getObjectByName(name+side))
-export const legs=pair('Leg')
-const arms=pair('Arm')
-const shadeLegs=pair('ShadeLeg')
-const shadeArms=pair('ShadeArm')
 const shade=hero.getObjectByName('Shade')
 
 // A faint cool rim keeps black fabric readable against the dark levels.
@@ -142,23 +137,10 @@ shade.traverse(part=>{
   }
 })
 
-export function swingArms(time=performance.now()/1000,previewShade=null) {
-  arms.forEach((arm,i)=>{
-    arm.rotation.x=-legs[i].rotation.x*.8
-    shadeArms[i].rotation.x=arm.rotation.x
-    shadeLegs[i].rotation.x=legs[i].rotation.x
-  })
+export function pulseEyes(time) {
   const pulse=Math.sin(time*2.7)
   eyePulse.value=.87+.13*pulse
   shadeMaterials.get('Azure').emissiveIntensity=.9+.21*pulse
-  const moving=previewShade || shade
-  if(!moving.visible) return
-  const stride=previewShade?0:Math.abs(legs[0].rotation.x-legs[1].rotation.x)
-  const mantle=moving.getObjectByName('Mantle')
-  const cowl=moving.getObjectByName('NightHood')
-  mantle.rotation.x=-.06-.22*stride+.041*Math.sin(time*4)
-  mantle.rotation.z=.046*Math.sin(time*3.1)
-  cowl.position.y=1.34+.012*pulse
 }
 
 const outfits=[0,1,2].map(index=>{

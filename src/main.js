@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
-import { hero, legs, dress, swingArms, plantMeadow, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
+import { hero, dress, pulseEyes, plantMeadow, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
+import { makeAnimator } from './animation.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -130,8 +132,8 @@ bigCoin.material.emissive.set(0xbb6000)
 const tree = new T.Group()
 meadow.add(tree)
 tree.position.set(-3.55,0,-13.2)
-shape(tree,new T.CylinderGeometry(1.8,2,8,14),0x884325,0,-4,-1)
-box(tree,0xd78b43,0,-.17,-1,3.8,.34,5.4,.08)
+shape(tree,new T.CylinderGeometry(1.8,2,7.66,14),0x884325,0,-4.17,-1)
+box(tree,0xd78b43,0,-.17,-.95,3.8,.34,5.3,.04)
 const foliage = new T.Group()
 tree.add(foliage)
 for(const side of [-1,1]) {
@@ -143,8 +145,8 @@ for(const side of [-1,1]) {
 const hollow = new T.Group()
 tree.add(hollow)
 hollow.visible=false
-shape(tree,new T.CylinderGeometry(2.15,2.4,8,16),0x743c21,0,-4,-4.65)
-box(tree,0xb96933,0,-.17,-5.1,3.8,.34,3)
+shape(tree,new T.CylinderGeometry(2.15,2.4,7.66,16),0x743c21,0,-4.17,-4.65)
+box(tree,0xb96933,0,-.17,-5.1,3.8,.34,3,.04)
 for(const side of [-1,1]) box(tree,0x874325,side*1.72,1.24,-5,.34,2.5,3.4)
 box(tree,0x82421f,0,1.23,-6.55,3.5,2.5,.25)
 const door = box(tree,0x82421f,0,1.23,-3.56,3.3,2.5,.25)
@@ -362,8 +364,8 @@ function ride(dt) {
   p.y += 4.5*air-11*air*air
   if(rideTime<.5) p.lerp(entrance,1-rideTime*2)
   hero.position.copy(p)
-  hero.rotation.set(0,Math.atan2(-dir.x,-dir.z),-.28*dir.x)
-  legs[0].rotation.x = legs[1].rotation.x = 1.15*(1-air)
+  const pose=air===0?'slide':air<1?'air':'win'
+  actor.move(pose,0,0,4.5-22*air,-.28*dir.x,Math.atan2(-dir.x,-dir.z))
   const forward = new T.Vector3(dir.x*.28,0,dir.z).normalize()
   camera.position.copy(p).addScaledVector(forward,-4.2)
   camera.position.x += air*3
@@ -473,16 +475,17 @@ let course = courses[level]
 volcano.visible = false
 
 scene.add(hero)
+const actor=makeAnimator(hero)
 const preview=new T.Group()
 scene.add(preview)
 for(let i=0;i<4;i++) {
-  const copy=hero.clone()
+  const copy=cloneRig(hero)
   dress(copy,i)
   copy.position.x=(i-1.5)*1.95
   copy.rotation.y=Math.PI
   preview.add(copy)
 }
-const shadePreview=preview.children[3].getObjectByName('Shade')
+const menuActors=preview.children.map((copy,i)=>makeAnimator(copy,i*1.17))
 const keys = new Set()
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
@@ -746,6 +749,7 @@ function updateGhosts(dt,lastY) {
 }
 resetGhosts()
 function reset(i) {
+  actor.reset(yaw)
   cloudTimer.hidden = true
   if(level===2) for(const beam of course) {
     beam[3].visible = true
@@ -765,7 +769,7 @@ let costume=0
 const team=makeTeam(scene,preview,keys,()=>{
   if(!basketMode) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))
 })
-const treetops = makeTreetops({scene,box,oval,shape,hero,legs,camera,info,warning,team,
+const treetops = makeTreetops({scene,box,oval,shape,hero,actor,camera,info,warning,team,
   award(){ points+=5; showPoints() }})
 function startTreetops(atHoney=false,stage='forest') {
   startLevel(3)
@@ -835,7 +839,6 @@ function newGame() {
   hero.visible=false
   hero.position.set(-.98,0,0)
   hero.rotation.set(0,Math.PI,0)
-  for(const leg of legs) leg.rotation.x=0
 }
 function chooseHero(index) {
   costume=index
@@ -843,6 +846,7 @@ function chooseHero(index) {
   preview.visible=false
   hero.visible=true
   dress(hero,index)
+  actor.reset()
   keys.clear()
   enableAudio()
   update(0)
@@ -850,15 +854,15 @@ function chooseHero(index) {
 document.querySelectorAll('#pick button').forEach((button,index)=>button.onclick=()=>chooseHero(index))
 const basketScreen=document.querySelector('#loading')
 let basketMode=false
+let ready=false
 newGame()
 document.querySelector('#skyShortcut').hidden = !localPreview
 window.addEventListener('keydown', e => {
   if(e.repeat) return
-  if(e.code==='KeyL' || basketMode) {
-    if(e.code==='KeyL' || e.code==='KeyI') {
-      basketMode=e.code==='KeyL'
+  if(ready && (e.code==='KeyL' || basketMode)) {
+    if(e.code==='KeyL' || e.code==='KeyI' || e.code==='Escape') {
+      basketMode=e.code==='KeyL' && !basketMode
       basketScreen.hidden=!basketMode
-      basketScreen.querySelector('strong').hidden=true
       basketScreen.querySelector('p').textContent='★ 0'
       keys.clear()
     }
@@ -914,6 +918,16 @@ window.addEventListener('keyup', e => {
 window.addEventListener('blur', () => keys.clear())
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
+  simulate(dt,elapsed)
+  if(preview.visible) {
+    for(const mannequin of menuActors) mannequin.tick(dt)
+  } else {
+    if(won) actor.move('win')
+    else if(caught || restartDelay>0) actor.move('ground')
+    actor.tick(dt)
+  }
+}
+function simulate(dt,elapsed) {
   if(!pick.hidden) {
     camera.position.set(0,1.75,Math.max(4.4,8.5/camera.aspect))
     camera.lookAt(0,.94,0)
@@ -930,7 +944,7 @@ function update(dt, elapsed = dt) {
     restartDelay -= elapsed
     if(restartDelay>0) return
     startLevel(level)
-    return update(0)
+    return simulate(0,0)
   }
   if(level!==0 && !treetops.world.visible) moveBeams(dt)
   const right = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
@@ -976,7 +990,7 @@ function update(dt, elapsed = dt) {
         target.visible = strikeZone.visible = false
       } else if(level<2) {
         startLevel(level+1)
-        return update(0)
+        return simulate(0,0)
       } else {
         choice = -1
         entrance = new T.Vector3(x,0,-s)
@@ -1017,7 +1031,7 @@ function update(dt, elapsed = dt) {
   const struck = updateLaser(elapsed)
   if(struck || y < -5) {
     reset(level===2 ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
-    return update(0)
+    return simulate(0,0)
   }
   if(lives===0 || updateGhosts(elapsed,lastY)) {
     showLives()
@@ -1026,10 +1040,8 @@ function update(dt, elapsed = dt) {
     return
   }
   hero.position.set(x,y,-s)
-  hero.rotation.y = dx || ds ? Math.atan2(-dx,ds) : yaw
-  hero.rotation.z = grounded && i>=0 ? -(x-center(course[i]))*.25 : 0
-  legs[0].rotation.x=grounded ? Math.sin((s+x)*3)*.52 : .65
-  legs[1].rotation.x=-legs[0].rotation.x
+  const balance=grounded && i>=0 ? -(x-center(course[i]))*.14 : 0
+  actor.move(grounded?'ground':'air',dx,ds,speed,balance)
   camera.position.set(x+5.3*Math.sin(yaw),4.6+Math.max(0,y)*.35,5.3*Math.cos(yaw)-s)
   camera.lookAt(x-2.2*Math.sin(yaw),.25+Math.max(0,y-1.6)*.8,-s-2.2*Math.cos(yaw))
   if(level===3 && strikeZone.visible && purpleTime%10<3) {
@@ -1044,14 +1056,14 @@ function update(dt, elapsed = dt) {
   }
 }
 let previous=performance.now()
-renderer.setAnimationLoop(time => {
+function frame(time) {
   if(basketMode) {
     previous=time
     return
   }
   const elapsed = Math.max(0,Math.min(.25,(time-previous)/1000))
   update(Math.min(.04,elapsed),elapsed)
-  team.update(hero,costume,treetops.world.visible?'tree'+treetops.side:level)
+  team.update(hero,costume,treetops.world.visible?'tree'+treetops.side:level,actor.state)
   if (volcano.visible) {
     bigCoin.rotation.z=time*.003
     lava.material.map.offset.x=time*.00003
@@ -1061,8 +1073,22 @@ renderer.setAnimationLoop(time => {
     })
   }
   previous=time
-  swingArms(time/1000,preview.visible?shadePreview:null)
+  pulseEyes(time/1000)
   followWithSun(hero.position)
   renderer.render(scene,camera)
-  basketScreen.hidden=true
+  if(!ready) {
+    ready=true
+    basketScreen.dispatchEvent(new Event('ready'))
+  }
+}
+// Draw the menu as soon as the models are available, even in a throttled tab.
+frame(previous)
+renderer.setAnimationLoop(time => {
+  try {
+    frame(time)
+  } catch(error) {
+    renderer.setAnimationLoop(null)
+    if(ready) basketScreen.dispatchEvent(new Event('stopped'))
+    throw error
+  }
 })
