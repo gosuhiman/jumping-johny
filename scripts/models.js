@@ -115,7 +115,18 @@ for(let i=-1;i<=1;i++) {
   bead(hair,'Fringe',0x773923,i*.224,1.64+.04*i,-.308+.066*i*i,.165,.208,.13).rotation.z=-.65
 }
 bead(hair,'Fringe',0x773923,-.095,1.82,.02,.2,.098,.093).rotation.z=-.56
-const braids=group(head,'Braids')
+const blonde=group(head,'Blonde')
+const flax=0xffce56
+sculpt(blonde,'HoneyHair',flax,[
+  [1.12,.39,.33,0,.065],[1.23,.49,.42,0,.045],[1.47,.509,.436],
+  [1.67,.445,.405],[1.8,.29,.298],[1.855,0,0]
+],36,(p,a,k)=>{
+  p.y+=Math.max(0,-Math.cos(a))*.39*Math.max(0,1-k/2)
+})
+bead(blonde,'HoneyHair',flax,.133,1.628,-.316,.337,.139,.142).rotation.z=-.42
+bead(blonde,'SunHair',0xffdf7c,.16,1.57,-.36,.274,.068,.084).rotation.z=-.39
+bead(blonde,'HoneyHair',flax,-.32,1.55,-.25,.134,.227,.098).rotation.z=-.55
+const braids=group(blonde,'Braids',0,1.6,.1)
 const mohawk=group(head,'Mohawk',0,1.34,0)
 const locks=[.23,.33,.41,.388,.34,.29,.23,.17]
 for(const [i,length] of locks.entries()) {
@@ -141,11 +152,17 @@ for(const side of [-1,1]) {
   bead(eye,'Glint',0xffffff,.009,.021,-.015,.009,.01,.004)
   bead(face,'Blush',0xff8c78,s*.262,1.232,-.314,.064,.029,.012).rotation.y=-s*.51
   bead(face,'Brow',brown,s*.187,1.407,-.36,.046,.012,.009)
-  for(let i=0;i<3;i++) {
-    bead(braids,'HairTint',brown,s*(.467+.05*i),1.37-.14*i,.15,.147-i*.017,.154,.13)
+  const tail=group(braids,'Tail'+s,s*.45,0,0)
+  sculpt(tail,'HoneyHair',flax,[
+    [-.56,0,0,s*.31,.1],[-.47,.095,.092,s*.224,.087],
+    [-.28,.144,.139,s*.18,.069],[-.058,.16,.155,s*.159,.043],
+    [.096,.11,.114,s*.113,.02],[.13,0,0,s*.06]
+  ],18)
+  bead(tail,'Ribbon',0xeb4972,0,.023,0,.085,.131,.153).rotation.z=-s*.39
+  for(const n of [-1,1]) {
+    bead(tail,'Ribbon',0xeb4972,.062*n,.062,-.14,.074,.054,.032).rotation.z=.51*n
   }
-  bead(braids,'Trim',gold,s*.58,1.005,.15,.113,.048,.118)
-  bead(braids,'Fringe',brown,s*.6,.93,.15,.089,.092,.077)
+  bead(tail,'SunHair',0xffdf7c,0,.044,-.177,.039,.039,.026)
   seam(hero,'Strap',navy,.044,[[s*.21,.48,-.17],[s*.23,.81,-.175],[s*.21,.935,.025],[s*.21,.68,.26]])
   bead(hero,'Trim',gold,s*.226,.695,-.24,.058,.043,.018)
   bead(hero,'Strap',navy,s*.226,.695,-.257,.032,.016,.008)
@@ -181,9 +198,24 @@ for(const side of [-1,1]) {
   seam(leg,'Piping',cream,.012,[[s*.117,-.31,-.17],[s*.15,-.301,-.071],[s*.123,-.27,.048]])
   for(const z of [-.178,-.136]) bead(leg,'Lace',cream,0,-.221+z*.33,z,.093,.017,.024)
 }
+const dress=group(hero,'Dress',0,.54,0)
+function pleat(p,a) {
+  const fold=Math.cos(12*a)*Math.max(0,-p.y)
+  p.z*=1+.17*fold
+  p.x*=1+.17*fold
+  p.y+=.036*fold
+}
+sculpt(dress,'Skirt',0xec427b,[
+  [-.282,0,0],[-.278,.446,.379],[-.235,.447,.379],[-.13,.391,.321],
+  [-.034,.339,.246],[.057,.325,.23]
+],36,pleat)
+sculpt(dress,'Lace',cream,[[-.259,.455,.389],[-.23,.453,.385]],36,pleat)
+sculpt(dress,'DressBelt',0xa62458,[[-.004,.34,.25],[.062,.332,.243]])
+for(const side of [-1,1]) {
+  bead(dress,'Ribbon',0xeb4972,side*.084,.024,-.256,.089,.059,.03).rotation.z=side*.25
+}
+bead(dress,'Trim',gold,0,.03,-.284,.041,.041,.021)
 const packParts=hero.children.length
-braids.position.y=1.37
-for(const tuft of braids.children) tuft.position.y-=1.37
 // A bellows pocket, flap and embroidered star on the back of the pack.
 sculpt(hero,'Pack',0x1254ad,[
   [.412,0,0],[.445,.226,.13],[.52,.279,.164],[.814,.28,.158],[.91,.222,.136],[.942,0,0]
@@ -308,7 +340,7 @@ function rig(body,prefix) {
   const neck=joint(spine,prefix+'Neck',0,.48,0)
   for(const part of pieces) {
     if(part===head || part===hood) neck.attach(part)
-    else if(part.name.startsWith(prefix+'Leg')) hips.attach(part)
+    else if(part.name.startsWith(prefix+'Leg') || part===dress) hips.attach(part)
     else spine.attach(part)
   }
   const skins=[]
