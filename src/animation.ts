@@ -112,9 +112,10 @@ function limbPose(rig:Rig,part:Limb,state:Pose) {
   arm=lerp(arm,.74+.1*sign*turn,boat)
   flex=lerp(flex,.85,boat)
   spread=lerp(spread,.18,boat)
-  arm=lerp(arm,2.38+.16*step,win)
-  spread=lerp(spread,.77,win)
-  flex=lerp(flex,.36,win)
+  arm=lerp(arm,2.53+.22*step,win)
+  spread=lerp(spread,.93+.17*step,win)
+  flex=lerp(flex,.38+.22*step,win)
+  wrist=lerp(wrist,.31*step,win)
 
   part.hip.rotation.set(hip,0,sign*air*.15)
   part.knee.rotation.x=knee
@@ -134,7 +135,7 @@ function pose(rig:Rig,state:Pose) {
   const stride=run*(1-air)*(1-climb)*(1-slide)*(1-boat)
   const bounce=-Math.cos(2*tau*phase)
   const twist=-swing*stride
-  const balance=lean+.14*turn+.065*twist+rope*.09*Math.sin(time*4)
+  const balance=lean+.14*turn+.065*twist+rope*.09*Math.sin(time*4)+win*.07*Math.sin(time*9)
   const bend=-.24*stride-.34*land-.16*boat+.22*slide+air*(.11-.27*up)-.06*win
   const lift=.006*breath+.012*Math.sin(time*6)*boat
   rig.hips.position.y=.417+lift+.064*bounce*stride-.109*land-.071*boat-.163*slide

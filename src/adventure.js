@@ -157,8 +157,8 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
       if(inside && !wall) p.set(x+islandX,ground,z-islandD)
       roof.visible=sea && radius>3.5 && z>0
       if(chest.visible && Math.hypot(p.x-islandX,p.z+islandD)<1) {
-        award()
-        chest.visible=mark.visible=false
+        award(chest)
+        mark.visible=false
         if(!sea) returning=true
       }
     }

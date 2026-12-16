@@ -254,6 +254,7 @@ function makeSide(context,parent,back,stage='forest') {
     }
     for(const b of boards) {
       if(b.token.visible && Math.hypot(x-b.platform.position.x,d-b.d)<.95 && Math.abs(y-b.h)<1.55) {
+        context.effects.sparkle(b.token.getWorldPosition(new T.Vector3()),0xffdb29)
         b.token.visible=false
         stars++
       }
@@ -262,6 +263,7 @@ function makeSide(context,parent,back,stage='forest') {
     glint.scale.setScalar(.07+.05*Math.sin(time*5))
     if(!unlocked && standing && Math.hypot(x-key.position.x,d+key.position.z)<1) {
       unlocked=true
+      context.effects.sparkle(key.position.clone(),0xffdb29)
       key.visible=false
     }
     if(unlocked) gate.position.y=Math.min(4,gate.position.y+dt*5)

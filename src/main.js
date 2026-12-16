@@ -1,8 +1,9 @@
 import { makeSlide } from './slide.js'
+import { makeEffects } from './effects.ts'
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
-import { hero, dress, pulseEyes, plantMeadow, makeClearing, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
+import { hero, dress, pulseEyes, waveFlags, plantMeadow, makeClearing, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { makeAnimator } from './animation.ts'
 import { resolvePlatforms, stride, fall, jumpSpeed } from './platforms.ts'
@@ -130,7 +131,7 @@ function guardHit(dt,lastY) {
     if(Math.hypot(x-guardPosition.x,s+guardPosition.z)>.76) continue
     const top=guardPosition.y*2
     if(lastY>top && y<=top && speed<0) {
-      body.visible=false
+      effects.pop(body,0xffad43)
       speed=5
       y=top
       grounded=false
@@ -144,11 +145,15 @@ function guardHit(dt,lastY) {
   }
 }
 function collectTreasure(pile) {
-  if(pile.visible) {
-    pile.visible=false
-    points+=5
-    showPoints()
-  }
+  if(!pile.visible) return
+  effects.treasure(pile.getWorldPosition(new T.Vector3()))
+  pile.visible=false
+  points+=5
+  showPoints()
+  treasure.animate([
+    {transform:'scale(1)'},{transform:'scale(1.2)',background:'#8f4900'},
+    {transform:'scale(1)'}
+  ],{duration:480,easing:'ease-out'})
 }
 const treasure = document.querySelector('#treasure')
 let points = 0
@@ -323,6 +328,7 @@ let course = routes[level]
 volcano.visible = false
 
 scene.add(hero)
+const effects=makeEffects(scene,camera,hero)
 const actor=makeAnimator(hero)
 const preview=new T.Group()
 const clearing=makeClearing()
@@ -504,7 +510,7 @@ function updatePurple(dt,lastY) {
     beast.rotation.y = chase ? Math.atan2(localX-p.x,-s-p.z) : .4*Math.cos(phase)
     if(Math.hypot(localX-p.x,s+p.z)>.7) continue
     if(lastY>.9 && y<=.9 && speed<0) {
-      beast.visible = false
+      effects.pop(beast,0xf29dff)
       speed = 5
       y = .9
       grounded = false
@@ -581,7 +587,7 @@ function updateGhosts(dt,lastY) {
     g.wings[1].rotation.z=-g.wings[0].rotation.z
     const distance = Math.hypot(p.x-x,p.z+s)
     if(distance<.88 && lastY>1 && y<=1 && speed<0) {
-      g.body.visible = false
+      effects.pop(g.body,0x68faff)
       speed = 5
       y = 1
       grounded = false
@@ -622,7 +628,7 @@ const team=makeTeam(scene,preview,()=>{
   if(!basketMode) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))
 })
 const treetops = makeTreetops({scene,box,oval,shape,hero,actor,camera,info,warning,team,
-  award(){ points+=5; showPoints() }})
+  effects,award:collectTreasure})
 function startTreetops(atHoney=false,stage='forest') {
   resetStage(stage)
   for(const g of ghosts) g.body.visible=false
@@ -641,6 +647,8 @@ function chooseStage(yes) {
 document.querySelector('#yes').onclick = () => chooseStage(true)
 document.querySelector('#no').onclick = () => chooseStage(false)
 function resetStage(id) {
+  effects.clear()
+  celebration=null
   level=id
   for(const [name,track] of Object.entries(tracks)) track.visible=name===id
   treetops.world.visible=false
@@ -675,12 +683,42 @@ function startLevel(id) {
 let yaw = 0
 window.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('mousemove',e=>{
-  if((e.buttons & 2) && !slide.active && !won) yaw -= e.movementX*.006
+  if((e.buttons & 2) && !clearing.visible && !celebration && !slide.active && !won) yaw -= e.movementX*.006
 })
 const localPreview = import.meta.env.DEV && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)
 const slide=makeSlide({sky,shape,hero,actor,camera,info,pressed})
 const pick = document.querySelector('#pick')
+let selection=null
+let celebration=null
+function finish(next) {
+  effects.confetti()
+  celebration={age:0,next,base:hero.position.y}
+  keys.clear()
+  target.visible=strikeZone.visible=false
+  cloudTimer.hidden=true
+  warning.textContent=''
+  info.textContent='Brawo! Meta! 🏆'
+}
+function celebrate(dt) {
+  celebration.age+=dt
+  const t=celebration.age/1.05
+  const jump=T.MathUtils.clamp((t-.12)/.65,0,1)
+  hero.position.y=celebration.base+2.9*jump*(1-jump)
+  const facing=Math.atan2(hero.position.x-camera.position.x,hero.position.z-camera.position.z)
+  actor.move('win',0,0,0,.12*Math.sin(t*2*Math.PI),facing)
+  if(t<1) return
+  const next=celebration.next
+  celebration=null
+  if(next) {
+    startLevel(next)
+    simulate(0,0)
+  } else {
+    won=true
+    if(courseSpecs[level]?.exit==='question') nextStage.hidden=false
+  }
+}
 function newGame() {
+  if(selection) resetPreview()
   team.leave()
   points=0
   loot.visible=true
@@ -694,17 +732,29 @@ function newGame() {
   hero.rotation.set(0,Math.PI,0)
 }
 function chooseHero(index) {
+  if(selection) return
   costume=index
   pick.hidden=true
+  keys.clear()
+  enableAudio()
+  const model=preview.children[index]
+  selection={model,age:0}
+  effects.sparkle(model.position.clone(),[0xff8a30,0xff86bf,0xff4933,0x39cfff][index],.92)
+}
+function resetPreview() {
+  selection.model.position.y=0
+  menuActors[costume].reset(Math.PI)
+  selection=null
+}
+function enterGame() {
+  resetPreview()
+  effects.clear()
   clearing.visible=false
   meadow.visible=true
   resetGhosts()
   hero.visible=true
-  dress(hero,index)
+  dress(hero,costume)
   actor.reset()
-  keys.clear()
-  enableAudio()
-  update(0)
 }
 document.querySelectorAll('#pick button').forEach((button,index)=>button.onclick=()=>chooseHero(index))
 const basketScreen=document.querySelector('#loading')
@@ -724,12 +774,17 @@ window.addEventListener('keydown', e => {
     return
   }
   if(e.code==='KeyB') return newGame()
+  if(selection) {
+    if(!['KeyW','KeyA','KeyS','KeyD','Space','KeyT','KeyR','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return
+    enterGame()
+  }
   if(!pick.hidden) {
     const index=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code)
     if(index>=0) chooseHero(index)
     if(e.code==='KeyJ') chooseHero(1)
     if(e.code==='KeyT') {
       chooseHero(0)
+      enterGame()
       startTreetops(false,'sea')
     }
     return
@@ -745,6 +800,7 @@ window.addEventListener('keydown', e => {
   keys.add(e.code)
   const destination=shortcut(e.code,localPreview)
   if(destination) return startLevel(destination)
+  if(celebration) return
   if(e.code==='KeyO' && treetops.world.visible) treetops.boat()
   if(localPreview && e.code==='KeyU') startTreetops(true)
   if(e.code==='KeyI' && points>=5 && !boosted && !won && !treetops.world.visible &&
@@ -768,21 +824,34 @@ window.addEventListener('keyup', e => {
 })
 window.addEventListener('blur', () => keys.clear())
 function update(dt, elapsed = dt) {
+  if(selection) {
+    selection.age+=dt
+    const t=Math.min(1,selection.age/.55)
+    const swing=Math.sin(t*Math.PI*2)
+    const turn=2*Math.PI*T.MathUtils.smoothstep(t,0,.94)
+    const heading=[.32*swing,turn,-.56*swing,-turn][costume]
+    selection.model.position.y=[.43,.34,.23,.55][costume]*4*t*(1-t)
+    menuActors[costume].move('win',0,0,0,.14*swing,Math.PI+heading)
+    if(t===1) enterGame()
+  }
   simulate(dt,elapsed)
   if(clearing.visible) {
     for(const mannequin of menuActors) mannequin.tick(dt)
   } else {
+    waveFlags(dt,!!celebration)
     if(won) actor.move('win')
     else if(caught || restartDelay>0) actor.move('ground')
     actor.tick(dt)
   }
+  effects.tick(dt)
 }
 function simulate(dt,elapsed) {
-  if(!pick.hidden) {
+  if(clearing.visible) {
     camera.position.set(0,2.1,Math.max(4.6,8.5/camera.aspect))
     camera.lookAt(0,.94,0)
     return
   }
+  if(celebration) return celebrate(dt)
   if(won) return
   if(caught) {
     purpleTime += elapsed
@@ -790,7 +859,7 @@ function simulate(dt,elapsed) {
     return
   }
   if(slide.active) {
-    if(slide.update(dt)) startLevel(courseSpecs[level].next)
+    if(slide.update(dt)) finish(courseSpecs[level].next)
     return
   }
   if(restartDelay>0) {
@@ -805,8 +874,8 @@ function simulate(dt,elapsed) {
   const ds = forward*Math.cos(yaw)+right*Math.sin(yaw)
   if(treetops.world.visible) {
     const result=treetops.update(dt,dx,ds,yaw)
-    if(typeof result==='string') startLevel(result)
-    else won=!!result
+    if(result==='forest') startLevel(result)
+    else if(result) finish(result===true?null:result)
     return
   }
   if(courseSpecs[level].motion!=='still') moveBeams(dt)
@@ -836,21 +905,15 @@ function simulate(dt,elapsed) {
       collectTreasure(loot)
     }
     if(i===course.length-1) {
-      if(courseSpecs[level].exit==='question') {
-        won=true
-        keys.clear()
-        nextStage.hidden = false
-        target.visible = strikeZone.visible = false
-      } else if(courseSpecs[level].exit==='direct') {
-        startLevel(courseSpecs[level].next)
-        return simulate(0,0)
-      } else {
+      if(courseSpecs[level].exit==='slide') {
         grounded = target.visible = false
         cloudTimer.hidden = true
         warning.textContent = ''
         info.textContent = 'Zjeżdżamy!'
         return slide.begin(x,s)
       }
+      hero.position.set(x,y,-s)
+      return finish(courseSpecs[level].exit==='question'?null:courseSpecs[level].next)
     }
   }
   const onCloud = level==='sky' && grounded && i>0 && !won

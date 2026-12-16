@@ -103,7 +103,7 @@ export function makeSlide({sky,shape,hero,actor,camera,info,pressed}) {
     camera.lookAt(p.x,p.y+.25+.42*side,p.z-2.2+2.2*side)
     if(air===1) {
       info.textContent='Za chwilę kraina macek!'
-      return rideTime>=slideDuration+1.65
+      return true
     }
   }
   return {

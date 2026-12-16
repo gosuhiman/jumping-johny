@@ -48,6 +48,25 @@ for(const {scene} of [cast,grove,worlds]) scene.traverse(part=>{
   if(['Glass','Hull','Deck','Elixir','Trim'].includes(m.name)) m.roughness=.29
 })
 
+// All flags share this mesh. Keep the seam at the pole fixed.
+const banner=worlds.scene.getObjectByName('Finish').children.find(p=>p.material?.name==='Banner').geometry
+const fabric=banner.attributes.position
+const rest=fabric.clone()
+fabric.setUsage(T.DynamicDrawUsage)
+let wind=0
+export function waveFlags(dt,celebrating) {
+  wind+=dt*(celebrating?11:5)
+  for(let i=0;i<fabric.count;i++) {
+    const x=rest.getX(i)
+    const phase=x*5-wind
+    const strength=x*(celebrating?.195:.11)
+    fabric.setY(i,rest.getY(i)+strength*.35*Math.sin(phase*.5))
+    fabric.setZ(i,strength*(Math.sin(phase)+.22*Math.sin(2*phase+rest.getY(i))))
+  }
+  fabric.needsUpdate=true
+  banner.computeVertexNormals()
+}
+
 // Each shell uses the same five ridges. Draw the beach in two batches.
 const beach=worlds.scene.getObjectByName('Island')
 beach.updateMatrixWorld(true)
