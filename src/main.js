@@ -271,8 +271,8 @@ function makeSky() {
     }
   }
   for(let n=0;n<65;n++) {
-    const x = (n%2 ? 1 : -1)*(6+Math.random()*22)
     const z = 10-Math.random()*90
+    const x = (n%2 ? 1 : -1)*((z < -42 ? 15 : 6)+Math.random()*22)
     const h = Math.random()*14-11
     prop(sky,'Cumulus',x,h,z).scale.set(4,1.9,2)
   }
@@ -295,7 +295,7 @@ function slidePoint(t,branch) {
     offset = -3*Math.sin(2*a)*Math.sin(a)
   }
   const ramp = Math.max(0,(t-.94)/.06)
-  return new T.Vector3(offset,-57*t+2.5*ramp*ramp,-46.5-80*t)
+  return new T.Vector3(offset,-57*t+2.5*ramp*ramp,-46.6-80*t)
 }
 function buildSlide(start,end,branch=0) {
   const vertices = [], indices = [], colors = []
@@ -343,14 +343,17 @@ for(let i=0;i<32;i++) {
   const p=slidePoint(i/32,0)
   prop(sky,'Cumulus',(i%2?1:-1)*(13+i%6),p.y-7-i%4,p.z).scale.set(4,2,3)
 }
-const finishZ = slidePoint(1,0).z-12
-prop(sky,'Cloud',0,-64,finishZ).scale.set(4,1.6,4)
-prop(sky,'Finish',0,-64,finishZ)
+const rampEnd = slidePoint(1,0)
+const landingY = -64
+const finishZ = rampEnd.z-12
+prop(sky,'Cloud',0,landingY,finishZ).scale.set(4,1.6,4)
+prop(sky,'Finish',0,landingY,finishZ-2)
 let rideTime = null
 let entrance
 function ride(dt) {
   rideTime += dt
-  const progress = Math.min(1,rideTime/slideDuration)
+  const approach = .4
+  const progress = T.MathUtils.clamp((rideTime-approach)/(slideDuration-approach),0,1)
   const t = progress*(.65+.35*progress)
   if(t<forkStart) {
     if(pressed('ArrowLeft','KeyA')) choice = -1
@@ -360,17 +363,20 @@ function ride(dt) {
   const p = slidePoint(t,choice)
   const dir = slidePoint(Math.min(1,t+.005),choice).sub(slidePoint(Math.max(0,t-.005),choice)).normalize()
   const air = Math.min(1,Math.max(0,rideTime-slideDuration))
+  // Reach the lip on top of the cloud before following the downhill curve.
+  if(rideTime<approach) p.lerp(entrance,1-rideTime/approach)
+  const seat = .19*T.MathUtils.smoothstep(rideTime,0,approach)
   p.z -= 12*air
-  p.y += 4.5*air-11*air*air
-  if(rideTime<.5) p.lerp(entrance,1-rideTime*2)
+  p.y += seat+(landingY-rampEnd.y-seat)*air+14*air*(1-air)
   hero.position.copy(p)
   const pose=air===0?'slide':air<1?'air':'win'
   actor.move(pose,0,0,4.5-22*air,-.28*dir.x,Math.atan2(-dir.x,-dir.z))
-  const forward = new T.Vector3(dir.x*.28,0,dir.z).normalize()
-  camera.position.copy(p).addScaledVector(forward,-4.2)
-  camera.position.x += air*3
-  camera.position.y += 5.2+Math.max(0,-dir.y)*3
-  camera.lookAt(p.clone().addScaledVector(forward,1.4))
+  // See past the uphill rim and the rider's head on steep sections.
+  const side=T.MathUtils.smoothstep(rideTime,0,1.15)*(1-T.MathUtils.smoothstep(air,0,1))
+  const angle=2.28*side
+  const distance=5.3-1.55*side
+  camera.position.set(p.x+distance*Math.sin(angle),p.y+4.6-side,p.z+distance*Math.cos(angle))
+  camera.lookAt(p.x,p.y+.25+.42*side,p.z-2.2+2.2*side)
   if(air===1) {
     info.textContent='Za chwilę kraina macek!'
     if(rideTime>=slideDuration+1.65) startLevel(3)
