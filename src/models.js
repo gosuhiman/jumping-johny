@@ -148,7 +148,11 @@ const outfits=[0,1,2].map(index=>{
   hero.getObjectByName('Traveler').traverse(part=>{
     if(!part.isMesh || palette.has(part.material.name)) return
     const m=part.material.clone()
-    if(index===1 && ['Jacket','Hood','Pack','Skirt'].includes(m.name)) m.color.set(0xec427b)
+    if(index===1 && m.name==='Jacket') {
+      m.map=null
+      m.color.set(0xffb079)
+    }
+    if(index===1 && m.name==='Pack') m.color.set(0xec427b)
     if(index===2 && !['Skin','Blush','Eyes','Glint','Brow','Ear','Smile',
       'Scarlet','Crimson','Leather','Steel'].includes(m.name)) {
       m.color.set(['Sole','Zip','Trim','Piping'].includes(m.name)?0x38415b:0x101324)
@@ -164,9 +168,8 @@ export function dress(model,index) {
   model.getObjectByName('Shade').visible=index===3
   if(index===3) return
   model.getObjectByName('Hair').visible=index===0
-  model.getObjectByName('Blonde').visible=index===1
-  model.getObjectByName('Dress').visible=index===1
-  for(const name of ['StrapL','StrapR']) model.getObjectByName(name).visible=index!==1
+  for(const name of ['Blonde','Dress','Bodice','Puff-1','Puff1']) model.getObjectByName(name).visible=index===1
+  for(const name of ['Outerwear','Hem-1','Hem1','StrapL','StrapR']) model.getObjectByName(name).visible=index!==1
   const pack=model.getObjectByName('Satchel')
   pack.scale.setScalar(index===1?.79:1)
   for(const name of ['Mohawk','CuffL','CuffR']) model.getObjectByName(name).visible=index===2
@@ -176,7 +179,6 @@ export function dress(model,index) {
       part.scale.x=index===2?.068:.046
     }
     if(part.material?.name==='Blush') part.visible=index!==2
-    if(['Zip','Cord'].includes(part.material?.name)) part.visible=index!==1
     if(!part.isMesh) return
     part.material=outfits[index].get(part.material.name)
   })

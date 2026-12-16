@@ -91,13 +91,23 @@ const explorer=group(cast,'Explorer')
 const hero=group(explorer,'Traveler')
 const skin=0xffb079, brown=0x613023, ink=0x251a32, cloth=0xff4d24
 const navy=0x203965, cream=0xfff3cf, gold=0xffb423
-sculpt(hero,'Jacket',cloth,[
+const jacket=group(hero,'Outerwear')
+sculpt(jacket,'Jacket',cloth,[
   [.35,0,0],[.37,.25,.18],[.43,.32,.22],[.55,.32,.225],[.78,.28,.21],
   [.88,.33,.2],[.97,.18,.16],[.98,0,0]
 ])
-sculpt(hero,'Trim',gold,[[.42,.3,.22],[.46,.325,.23],[.5,.326,.23]])
-seam(hero,'Zip',cream,.014,[[0,.46,-.23],[0,.66,-.226],[0,.92,-.19]])
-bead(hero,'Hood',cloth,0,.92,.07,.37,.135,.32)
+sculpt(jacket,'Trim',gold,[[.42,.3,.22],[.46,.325,.23],[.5,.326,.23]])
+seam(jacket,'Zip',cream,.014,[[0,.46,-.23],[0,.66,-.226],[0,.92,-.19]])
+bead(jacket,'Hood',cloth,0,.92,.07,.37,.135,.32)
+const bodice=group(hero,'Bodice')
+sculpt(bodice,'Skirt',0xec427b,[
+  [.44,0,0],[.5,.315,.211],[.64,.302,.216],[.83,.316,.207],
+  [.91,.29,.187],[.995,.181,.137],[1.015,0,0]
+])
+for(const side of [-1,1]) {
+  bead(bodice,'Lace',cream,side*.116,.901,-.162,.121,.07,.053).rotation.z=side*.38
+}
+for(const y of [.686,.77,.852]) bead(bodice,'Trim',gold,0,y,-.217,.025,.025,.015)
 const head=group(hero,'Head')
 sculpt(head,'Skin',skin,[
   [.97,0,0],[.99,.23,.21],[1.04,.35,.29],[1.13,.436,.36],[1.28,.47,.39],
@@ -167,13 +177,17 @@ for(const side of [-1,1]) {
   seam(strap,'Strap',navy,.044,[[s*.21,.48,-.17],[s*.23,.81,-.175],[s*.21,.935,.025],[s*.21,.68,.26]])
   bead(strap,'Trim',gold,s*.226,.695,-.24,.058,.043,.018)
   bead(strap,'Strap',navy,s*.226,.695,-.257,.032,.016,.008)
-  seam(hero,'Cord',cream,.012,[[s*.105,.925,-.219],[s*.086,.837,-.209],[s*.102,.758,-.229]])
+  seam(jacket,'Cord',cream,.012,[[s*.105,.925,-.219],[s*.086,.837,-.209],[s*.102,.758,-.229]])
   bead(strap,'Trim',gold,s*.102,.754,-.23,.019,.032,.019)
   const arm=joint(hero,s<0?'ArmL':'ArmR',s*.29,.856,0)
   arm.rotation.z=s*.57
   sculpt(arm,'Jacket',cloth,[[-.366,0,0],[-.34,.115,.118],[-.18,.124,.135],[-.02,.134,.142],[.075,.086,.084],[.1,0,0]],16)
-  bead(arm,'Trim',gold,0,-.326,0,.124,.06,.124)
-  bead(arm,'Piping',cream,0,-.269,0,.124,.023,.127)
+  const hem=group(arm,'Hem'+s)
+  bead(hem,'Trim',gold,0,-.326,0,.124,.06,.124)
+  bead(hem,'Piping',cream,0,-.269,0,.124,.023,.127)
+  const puff=group(arm,'Puff'+s)
+  bead(puff,'Skirt',0xec427b,0,-.045,0,.169,.158,.165)
+  bead(puff,'Lace',cream,0,-.152,0,.149,.034,.15)
   const cuff=group(arm,s<0?'CuffL':'CuffR',0,-.313,0)
   sculpt(cuff,'Leather',0x261d28,[
     [-.073,.115,.115],[-.061,.146,.146],[.061,.146,.146],[.073,.115,.115]
@@ -370,6 +384,7 @@ function rig(body,prefix) {
     const elbow=joint(arm,prefix+'Elbow'+side,0,-.195,0)
     const wrist=joint(elbow,prefix+'Wrist'+side,0,-.16,0)
     for(const part of accessories) {
+      if(part.name.startsWith('Puff')) continue
       if(part.position.y<-.38) wrist.attach(part)
       else elbow.attach(part)
     }
