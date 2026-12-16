@@ -149,7 +149,7 @@ const outfits=[0,1,2].map(index=>{
     if(!part.isMesh || palette.has(part.material.name)) return
     const m=part.material.clone()
     if(index===1 && ['Jacket','Hood'].includes(m.name)) m.color.set(0x009d96)
-    if(index===2 && !['Skin','Blush','Nose','Eyes','Glint','Brow','Ear','Iris','Freckle',
+    if(index===2 && !['Skin','Blush','Eyes','Glint','Brow','Ear','Smile',
       'Scarlet','Crimson','Leather','Steel'].includes(m.name)) {
       m.color.set(['Sole','Zip','Trim','Piping'].includes(m.name)?0x38415b:0x101324)
     }
@@ -167,12 +167,13 @@ export function dress(model,index) {
   model.getObjectByName('Braids').visible=index===1
   for(const name of ['Mohawk','CuffL','CuffR']) model.getObjectByName(name).visible=index===2
   traveler.traverse(part=>{
+    if(part.material?.name==='Brow') {
+      part.rotation.z=Math.sign(part.position.x)*(index===2?.37:-.12)
+      part.scale.x=index===2?.068:.046
+    }
+    if(part.material?.name==='Blush') part.visible=index!==2
     if(!part.isMesh) return
     part.material=outfits[index].get(part.material.name)
-    if(part.material.name==='Brow') part.rotation.z=Math.sign(part.position.x)*(index===2?.47:.11)
-    if(part.material.name==='Eyes') {
-      part.scale.set(.061,index===2?.055:.092,.032)
-    }
   })
 }
 

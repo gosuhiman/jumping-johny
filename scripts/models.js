@@ -82,6 +82,7 @@ function sculpt(parent,name,color,rows,segments=24,warp=()=>{}) {
 async function bake(scene,file) {
   const data=await new GLTFExporter().parseAsync(scene,{binary:true,trs:true})
   await writeFile(new URL('../src/art/'+file+'.glb',import.meta.url),new Uint8Array(data))
+  materials.clear()
 }
 
 character=true
@@ -129,22 +130,17 @@ for(const [i,length] of locks.entries()) {
 }
 const stud=new T.ConeGeometry(.047,.128,10)
 const face=group(head,'Expression')
-seam(face,'Smile',0x842f2a,.014,[[-.079,1.17,-.37],[0,1.144,-.377],[.079,1.17,-.37]])
-bead(face,'Nose',0xff905c,0,1.236,-.386,.046,.032,.029)
+seam(face,'Smile',0x842f2a,.012,[[-.064,1.207,-.378],[-.037,1.184,-.38],[.012,1.179,-.38],[.068,1.211,-.379]])
 for(const side of [-1,1]) {
   const s=side
   bead(head,'Skin',skin,s*.46,1.237,0,.084,.104,.082)
   bead(head,'Ear',0xf98057,s*.485,1.237,-.047,.042,.063,.039)
-  bead(face,'Blush',0xfa7f64,s*.287,1.211,-.288,.067,.033,.016).rotation.y=-s*.69
-  const eye=group(head,s<0?'EyeL':'EyeR',s*.183,1.316,-.365)
-  bead(eye,'Eyes',ink,0,0,0,.061,.092,.032)
-  bead(eye,'Glint',0xffffff,.015,.038,-.032,.019,.022,.009)
-  bead(face,'Brow',brown,s*.18,1.465,-.367,.081,.021,.014).rotation.z=s*.11
-  for(let j=0;j<3;j++) {
-    const x=.245+.03*j
-    bead(face,'Freckle',0xb6553f,s*x,1.219+.013*(j%2),-.334+.022*j,.009,.009,.009)
-  }
-  bead(eye,'Iris',0x94502c,0,-.044,-.028,.034,.015,.006)
+  const eye=group(head,s<0?'EyeL':'EyeR',s*.191,1.302,-.353)
+  eye.rotation.y=-s*.35
+  bead(eye,'Eyes',ink,0,0,0,.043,.059,.016)
+  bead(eye,'Glint',0xffffff,.009,.021,-.015,.009,.01,.004)
+  bead(face,'Blush',0xff8c78,s*.262,1.232,-.314,.064,.029,.012).rotation.y=-s*.51
+  bead(face,'Brow',brown,s*.187,1.407,-.36,.046,.012,.009)
   for(let i=0;i<3;i++) {
     bead(braids,'HairTint',brown,s*(.467+.05*i),1.37-.14*i,.15,.147-i*.017,.154,.13)
   }
