@@ -31,32 +31,42 @@ function group(parent,name,x=0,y=0,z=0) {
   return part
 }
 const round=new T.SphereGeometry(1,14,10)
+const polished=new T.SphereGeometry(1,26,18)
+let character=false
 function bead(parent,name,color,x,y,z,w,h,d) {
-  const part=mesh(parent,round,name,color,x,y,z)
+  const part=mesh(parent,character?polished:round,name,color,x,y,z)
   part.scale.set(w,h,d)
   return part
 }
 function seam(parent,name,color,r,points) {
   const line=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
-  return mesh(parent,new T.TubeGeometry(line,10,r,6),name,color)
+  return mesh(parent,new T.TubeGeometry(line,character?24:10,r,character?10:6),name,color)
 }
 
 // Sculpt a closed surface from elliptical cross sections. UV seams face the back.
 function sculpt(parent,name,color,rows,segments=24,warp=()=>{}) {
   const geometry=new T.BufferGeometry()
   const vertices=[],uv=[],indices=[]
-  rows.forEach(([y,w,d,cx=0,cz=0],row)=>{
+  const steps=character?3:1
+  if(character) segments*=2
+  // Smooth the silhouette between authored rings, keeping each control point.
+  const columns=Array.from({length:segments+1},(_,i)=>{
+    const angle=Math.PI*2*i/segments
+    const points=rows.map(([y,w,d,cx=0,cz=0],row)=>{
+      const p=new T.Vector3(cx+w*Math.sin(angle),y,cz+d*Math.cos(angle))
+      warp(p,angle,row)
+      return p
+    })
+    return character?new T.CatmullRomCurve3(points).getPoints((rows.length-1)*steps):points
+  })
+  for(let row=0;row<columns[0].length;row++) {
     for(let i=0;i<=segments;i++) {
-      const u=i/segments
-      const angle=Math.PI*2*u
-      const point=new T.Vector3(cx+w*Math.sin(angle),y,cz+d*Math.cos(angle))
-      warp(point,angle,row)
-      vertices.push(...point.toArray())
-      uv.push(u,row/(rows.length-1))
+      vertices.push(...columns[i][row].toArray())
+      uv.push(i/segments,row/(columns[0].length-1))
       const a=vertices.length/3-1, b=a-segments-1
       if(row && i) indices.push(b-1,b,a,a,a-1,b-1)
     }
-  })
+  }
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices)
@@ -74,8 +84,10 @@ async function bake(scene,file) {
   await writeFile(new URL('../src/art/'+file+'.glb',import.meta.url),new Uint8Array(data))
 }
 
+character=true
 const cast=new T.Scene()
-const hero=group(cast,'Explorer')
+const explorer=group(cast,'Explorer')
+const hero=group(explorer,'Traveler')
 const skin=0xffb079, brown=0x613023, ink=0x251a32, cloth=0xff4d24
 const navy=0x203965, cream=0xfff3cf, gold=0xffb423
 sculpt(hero,'Jacket',cloth,[
@@ -109,20 +121,31 @@ bead(face,'Nose',0xff905c,0,1.236,-.386,.046,.032,.029)
 for(const side of [-1,1]) {
   const s=side
   bead(head,'Skin',skin,s*.46,1.237,0,.084,.104,.082)
+  bead(head,'Ear',0xf98057,s*.485,1.237,-.047,.042,.063,.039)
   bead(face,'Blush',0xfa7f64,s*.287,1.211,-.288,.067,.033,.016).rotation.y=-s*.69
   bead(head,'Eyes',ink,s*.183,1.316,-.365,.061,.092,.032)
   bead(face,'Glint',0xffffff,s*.183+.015,1.354,-.397,.019,.022,.009)
   bead(face,'Brow',brown,s*.18,1.465,-.367,.081,.021,.014).rotation.z=s*.11
+  for(let j=0;j<3;j++) {
+    const x=.245+.03*j
+    bead(face,'Freckle',0xb6553f,s*x,1.219+.013*(j%2),-.334+.022*j,.009,.009,.009)
+  }
+  bead(face,'Iris',0x94502c,s*.183,1.272,-.393,.034,.015,.006)
   for(let i=0;i<3;i++) {
     bead(braids,'HairTint',brown,s*(.467+.05*i),1.37-.14*i,.15,.147-i*.017,.154,.13)
   }
   bead(braids,'Trim',gold,s*.58,1.005,.15,.113,.048,.118)
   bead(braids,'Fringe',brown,s*.6,.93,.15,.089,.092,.077)
   seam(hero,'Strap',navy,.044,[[s*.21,.48,-.17],[s*.23,.81,-.175],[s*.21,.935,.025],[s*.21,.68,.26]])
+  bead(hero,'Trim',gold,s*.226,.695,-.24,.058,.043,.018)
+  bead(hero,'Strap',navy,s*.226,.695,-.257,.032,.016,.008)
+  seam(hero,'Cord',cream,.012,[[s*.105,.925,-.219],[s*.086,.837,-.209],[s*.102,.758,-.229]])
+  bead(hero,'Trim',gold,s*.102,.754,-.23,.019,.032,.019)
   const arm=group(hero,s<0?'ArmL':'ArmR',s*.29,.856,0)
   arm.rotation.z=s*.57
   sculpt(arm,'Jacket',cloth,[[-.366,0,0],[-.34,.115,.118],[-.18,.124,.135],[-.02,.134,.142],[.075,.086,.084],[.1,0,0]],16)
   bead(arm,'Trim',gold,0,-.326,0,.124,.06,.124)
+  bead(arm,'Piping',cream,0,-.269,0,.124,.023,.127)
   bead(arm,'Skin',skin,0,-.427,-.015,.12,.136,.115)
   bead(arm,'Skin',skin,-s*.047,-.407,-.105,.056,.069,.061)
   const leg=group(hero,s<0?'LegL':'LegR',s*.164,.425,0)
@@ -132,6 +155,8 @@ for(const side of [-1,1]) {
     [-.27,.14,.181,0,-.037],[-.216,.124,.13],[-.18,0,0]
   ],18)
   bead(leg,'Sole',cream,0,-.38,-.055,.16,.052,.223)
+  bead(leg,'Heel',navy,0,-.291,.123,.114,.066,.049)
+  seam(leg,'Piping',cream,.012,[[s*.117,-.31,-.17],[s*.15,-.301,-.071],[s*.123,-.27,.048]])
   for(const z of [-.178,-.136]) bead(leg,'Lace',cream,0,-.221+z*.33,z,.093,.017,.024)
 }
 // A bellows pocket, flap and embroidered star on the back of the pack.
@@ -140,6 +165,12 @@ sculpt(hero,'Pack',0x1254ad,[
 ]).position.z=.257
 bead(hero,'Pocket',0x139fec,0,.608,.395,.227,.162,.065)
 bead(hero,'Flap',0x25c8ff,0,.817,.375,.264,.098,.068)
+seam(hero,'Piping',cream,.011,[[-.227,.797,.405],[0,.755,.43],[.227,.797,.405]])
+for(const side of [-1,1]) {
+  bead(hero,'Strap',navy,side*.174,.738,.423,.034,.069,.015)
+  bead(hero,'Trim',gold,side*.174,.723,.44,.02,.02,.009)
+  bead(hero,'Pocket',0x139fec,side*.245,.561,.273,.072,.113,.087)
+}
 const star=new T.Shape()
 for(let i=0;i<10;i++) {
   const r=i%2?.052:.1
@@ -147,8 +178,112 @@ for(let i=0;i<10;i++) {
 }
 star.closePath()
 mesh(hero,new T.ExtrudeGeometry(star,{depth:.012,bevelSize:.006,bevelThickness:.004,bevelSegments:1}),'Trim',gold,0,.608,.46)
+// Cień has its own hood, mantle and limbs. The joints match the explorer rig.
+const shade=group(explorer,'Shade')
+const night=0x090b1a, fold=0x171d36, piping=0x34446a, neon=0x007fff
+const hood=group(shade,'NightHood',0,1.34,0)
+sculpt(hood,'Midnight',night,[
+  [-.407,0,0],[-.377,.327,.278],[-.262,.502,.398],[-.061,.555,.471],
+  [.161,.518,.449],[.346,.413,.363,.018,.02],[.475,.286,.232,.054,.084],
+  [.573,.176,.15,.115,.167],[.645,.084,.085,.179,.269],[.748,0,0,.172,.36]
+],40,(p,a,k)=>{
+  const ripple=1+.025*Math.cos(8*a+.58*k)
+  p.z*=ripple
+  p.x*=ripple
+})
+// The three surfaces share their boundary rings, including at profile angles.
+function mask(name,color,rows) {
+  const part=sculpt(hood,name,color,rows,40)
+  part.rotation.x=-Math.PI/2
+  part.position.y=-.027
+}
+mask('HoodEdge',fold,[
+  [.052,.427,.275],[.237,.498,.378],[.349,.494,.371],
+  [.473,.462,.338],[.524,.438,.307],[.542,.419,.289]
+])
+mask('Lining',piping,[[.542,.419,.289],[.546,.406,.277],[.535,.397,.269]])
+mask('Void',0x01010b,[[.535,.397,.269],[.517,.382,.252],[.53,.28,.181],[.549,0,0]])
+for(const s of [-1,1]) {
+  const eye=group(hood,s<0?'GlowL':'GlowR',s*.177,-.027,-.548)
+  eye.rotation.y=-s*.071
+  eye.rotation.z=-s*.225
+  bead(eye,'Azure',neon,0,0,0,.082,.137,.03)
+  bead(eye,'Ice',0x60edff,0,-.003,-.019,.05,.106,.017)
+  bead(eye,'Spark',0xf3ffff,-.005,.014,-.034,.021,.063,.008)
+  seam(hood,'Seam',piping,.011,[
+    [s*.46,-.182,-.341],[s*.531,.012,-.103],[s*.449,.188,.19],[s*.297,.305,.315],[s*.112,.45,.316]
+  ])
+  for(let i=0;i<3;i++) {
+    const y=-.149+i*.056
+    const x=s*(.452+i*.01)
+    seam(hood,'Stitch',0x658abb,.008,[[x,y,-.432],[x+s*.014,y+.024,-.406]])
+  }
+}
+sculpt(shade,'Midnight',night,[
+  [.331,0,0],[.356,.316,.242],[.412,.327,.248],[.562,.242,.199],
+  [.779,.277,.203],[.877,.319,.189],[.944,.112,.118],[.953,0,0]
+])
+sculpt(shade,'Sash',fold,[[.492,.28,.218],[.54,.27,.216],[.597,.259,.211]],24,(p,a)=>{p.y+=.038*Math.sin(a)})
+for(const s of [-1,1]) {
+  seam(shade,'HoodEdge',fold,.039,[[s*.21,.918,-.128],[s*.093,.754,-.212],[-s*.144,.582,-.185]])
+  const arm=group(shade,s<0?'ShadeArmL':'ShadeArmR',s*.29,.856,0)
+  arm.rotation.z=s*.48
+  sculpt(arm,'Midnight',night,[
+    [-.366,0,0],[-.33,.104,.113],[-.221,.131,.131],[-.123,.125,.129],
+    [-.058,.151,.146],[.058,.113,.126],[.093,0,0]
+  ],16)
+  bead(arm,'HoodEdge',fold,0,-.425,-.018,.113,.133,.119)
+  bead(arm,'HoodEdge',fold,-s*.058,-.409,-.11,.044,.063,.052)
+  sculpt(arm,'Seam',piping,[[-.356,.133,.128],[-.311,.14,.132],[-.235,.133,.131]],16)
+  sculpt(arm,'Azure',neon,[[-.321,.143,.136],[-.301,.143,.137]],16)
+  const leg=group(shade,s<0?'ShadeLegL':'ShadeLegR',s*.164,.425,0)
+  sculpt(leg,'Midnight',night,[
+    [-.31,0,0],[-.28,.116,.13],[-.135,.129,.143],[.006,.144,.146],[.07,0,0]
+  ],16)
+  sculpt(leg,'HoodEdge',fold,[
+    [-.407,0,0],[-.373,.143,.192,0,-.055],[-.312,.149,.21,0,-.068],
+    [-.239,.119,.162,0,-.023],[-.16,.135,.141],[-.147,0,0]
+  ],20)
+  bead(leg,'Void',0x01010b,0,-.385,-.061,.153,.045,.228)
+  bead(leg,'Azure',neon,0,-.305,.136,.072,.014,.012)
+}
+const cape=group(shade,'Mantle',0,.896,.131)
+sculpt(cape,'MantleCloth',0x11152c,[
+  [-.635,.474,.086,0,.298],[-.54,.446,.09,0,.274],[-.315,.361,.094,0,.183],
+  [-.147,.337,.11,0,.12],[.024,.28,.121,0,.059],[.056,0,0,0,.014]
+],32,(p,a,k)=>{
+  const weight=Math.max(0,1-k/4)
+  p.z+=weight*.049*Math.cos(6*a)
+  p.y+=weight*(.079*Math.sin(5*a+.3)+.043*Math.cos(8*a))
+}).material.side=T.DoubleSide
+for(const s of [-1,1]) {
+  seam(cape,'Seam',piping,.013,[[s*.24,0,.122],[s*.292,-.246,.216],[s*.408,-.545,.31]])
+}
+// A raised crescent is also visible from the chase camera.
+const moon=new T.Shape()
+moon.moveTo(.055,.179)
+moon.bezierCurveTo(-.243,.209,-.246,-.207,.014,-.18)
+moon.quadraticCurveTo(.136,-.171,.166,-.048)
+moon.bezierCurveTo(-.026,-.172,-.147,.099,.055,.179)
+const crest=mesh(cape,new T.ExtrudeGeometry(moon,{
+  depth:.012,bevelSize:.005,bevelThickness:.004,bevelSegments:2,curveSegments:18
+}),'Azure',neon,0,-.308,.335)
+crest.rotation.x=-.387
+const gem=new T.OctahedronGeometry(1)
+function diamond(parent,x,y,z,size) {
+  const jewel=mesh(parent,gem,'Ice',0x60edff,x,y,z)
+  jewel.scale.set(size*.63,size,size*.46)
+}
+diamond(cape,.068,-.245,.327,.071)
+diamond(cape,-.026,-.548,.445,.041)
+for(let i=0;i<3;i++) {
+  const scarf=bead(shade,i===1?'Seam':'HoodEdge',i===1?piping:fold,0,.887+.054*i,.012,.399,.093,.316)
+  scarf.rotation.z=i===1?.121:-.102
+}
+diamond(shade,0,.896,-.316,.082)
 await bake(cast,'explorer')
 
+character=false
 const grove=new T.Scene()
 const tree=group(grove,'Orchard')
 sculpt(tree,'Bark',0xad592f,[
@@ -220,10 +355,12 @@ function badge(parent,x,y,z,scale) {
   const part=mesh(parent,new T.ExtrudeGeometry(star,{depth:.012,bevelSize:.006,bevelThickness:.004,bevelSegments:1}),'Trim',gold,x,y,z)
   part.scale.setScalar(scale)
 }
+character=true
 const ghost=asset('Wisp')
 sculpt(ghost,'Spirit',0xffffff,[
   [-.33,0,0],[-.405,.376,.326],[-.362,.464,.395],[-.035,.492,.416],
-  [.202,.436,.389],[.354,.326,.258],[.45,.16,.149,.046],[.527,0,0,.15]
+  [.202,.436,.389],[.354,.326,.258],[.45,.16,.149,.046],[.54,.085,.077,.14,-.024],
+  [.63,.038,.03,.173,-.053],[.686,0,0,.142,-.071]
 ],32,(p,a,k)=>{
   if(k<3) p.y+=.078*Math.cos(6*a)
 })
@@ -233,11 +370,34 @@ sculpt(imp,'Plum',0x9438da,[
   [.385,.329,.285],[.448,.095,.11],[.45,0,0]
 ])
 for(const s of [-1,1]) {
-  bead(ghost,'Spirit',0xffffff,s*.507,-.03,0,.163,.097,.113).rotation.z=s*.65
+  const wing=group(ghost,s<0?'WingL':'WingR',s*.399,-.077,0)
+  bead(wing,'Spirit',0xffffff,s*.123,.065,0,.191,.104,.116).rotation.z=s*.64
+  bead(wing,'CloudWhite',0xfffbff,s*.128,-.012,0,.139,.062,.105).rotation.z=s*.31
   bead(ghost,'Eyes',ink,s*.164,.044,.39,.066,.094,.035)
   bead(ghost,'Glint',0xffffff,s*.164+.019,.077,.42,.019,.022,.01)
   bead(ghost,'Blush',0xfa7f64,s*.275,-.059,.341,.071,.032,.021).rotation.y=s*.51
-  sculpt(imp,'Horn',0xff9beb,[[.25,.148,.148,s*.265],[.435,.12,.12,s*.321],[.554,.086,.092,s*.4],[.679,0,0,s*.413]],12)
+  bead(ghost,'Glint',0xffffff,s*.164-.016,.016,.424,.011,.011,.009)
+  bead(ghost,'Brow',brown,s*.179,.181,.35,.055,.014,.017).rotation.z=-s*.14
+  for(let i=0;i<3;i++) {
+    bead(ghost,'Glint',0xffffff,s*(.259+i*.026),-.057+i%2*.012,.37-i*.015,.009,.009,.009)
+  }
+  sculpt(imp,'Horn',0xff9beb,[
+    [.25,.148,.148,s*.265],[.398,.135,.13,s*.34],[.512,.098,.101,s*.439],
+    [.636,.062,.066,s*.456,-.019],[.728,0,0,s*.404,-.051]
+  ],16)
+  for(let i=0;i<2;i++) {
+    const y=.396+i*.082
+    const x=.34+i*.073
+    const r=.143-i*.026
+    sculpt(imp,'Trim',gold,[
+      [y-.018,r-.004,r-.008,s*(x-.014)],[y,r+.006,r,s*x],
+      [y+.018,r-.012,r-.014,s*(x+.014)]
+    ],16)
+  }
+  bead(imp,'Boot',0x4b186c,s*.462,.065,-.043,.171,.09,.081).rotation.z=s*.46
+  bead(imp,'Horn',0xff9beb,s*.506,.084,.013,.087,.042,.024).rotation.z=s*.46
+  bead(imp,'Plum',0x9438da,s*.421,-.15,.084,.133,.16,.147).rotation.z=s*.31
+  for(let j=0;j<3;j++) bead(imp,'Sole',cream,s*(.37+j*.054),-.226,.201,.022,.038,.023)
   bead(imp,'Sclera',0xffec94,s*.175,.052,.377,.141,.148,.069)
   bead(imp,'Eyes',ink,s*.16,.05,.444,.057,.091,.022)
   bead(imp,'Glint',0xffffff,s*.16+.016,.081,.467,.02,.026,.008)
@@ -245,9 +405,16 @@ for(const s of [-1,1]) {
   bead(imp,'Boot',0x4b186c,s*.202,.203,.415,.148,.03,.046).rotation.z=s*.373
   bead(imp,'Sole',cream,s*.105,-.18,.414,.028,.056,.025)
 }
+badge(ghost,0,-.256,.412,.66)
+seam(imp,'Boot',0x4b186c,.042,[[0,-.224,-.316],[.184,-.213,-.52],[.441,-.07,-.555],[.528,.147,-.574]])
+bead(imp,'Horn',0xff9beb,.528,.147,-.574,.078,.115,.076)
+for(let i=-1;i<=1;i++) {
+  bead(imp,'Horn',0xff9beb,i*.109,.33-Math.abs(i)*.047,.232+Math.abs(i)*.044,.034,.045,.02)
+}
 seam(ghost,'Smile',0x842f2a,.014,[[-.072,-.074,.413],[0,-.116,.423],[.072,-.074,.413]])
 seam(imp,'Eyes',ink,.017,[[-.183,-.143,.387],[0,-.163,.42],[.183,-.143,.387]])
 
+character=false
 const pillar=asset('Basalt')
 sculpt(pillar,'Rock',0x593a55,[
   [0,1.34,1.34],[.191,1.15,1.15],[.47,1.22,1.22],[.51,1.09,1.09],

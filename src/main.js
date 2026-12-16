@@ -482,6 +482,7 @@ for(let i=0;i<4;i++) {
   copy.rotation.y=Math.PI
   preview.add(copy)
 }
+const shadePreview=preview.children[3].getObjectByName('Shade')
 const keys = new Set()
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
@@ -694,7 +695,7 @@ const ghosts = Array.from({length:courses[2].length-1},(_,n) => {
     part.material=part.material.clone()
     part.material.color.set(ghostColors[n%ghostColors.length])
   })
-  return {body,near:0}
+  return {body,near:0,wings:['WingL','WingR'].map(name=>body.getObjectByName(name))}
 })
 function resetGhosts() {
   ghostTime = 0
@@ -722,6 +723,8 @@ function updateGhosts(dt,lastY) {
     p.x += (tx-p.x)*step
     p.z += (tz-p.z)*step
     p.y = .62+.07*Math.sin(phase*2)
+    g.wings[0].rotation.z=.35*Math.sin(phase*5)
+    g.wings[1].rotation.z=-g.wings[0].rotation.z
     const distance = Math.hypot(p.x-x,p.z+s)
     if(distance<.88 && lastY>1 && y<=1 && speed<0) {
       g.body.visible = false
@@ -1059,7 +1062,7 @@ renderer.setAnimationLoop(time => {
     })
   }
   previous=time
-  swingArms()
+  swingArms(time/1000,preview.visible?shadePreview:null)
   followWithSun(hero.position)
   renderer.render(scene,camera)
   basketScreen.hidden=true

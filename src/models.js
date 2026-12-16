@@ -84,22 +84,89 @@ export const hero=cast.scene.getObjectByName('Explorer')
 const pair=name=>['L','R'].map(side=>hero.getObjectByName(name+side))
 export const legs=pair('Leg')
 const arms=pair('Arm')
-export function swingArms() {
-  arms.forEach((arm,i)=>arm.rotation.x=-legs[i].rotation.x*.8)
+const shadeLegs=pair('ShadeLeg')
+const shadeArms=pair('ShadeArm')
+const shade=hero.getObjectByName('Shade')
+
+// A faint cool rim keeps black fabric readable against the dark levels.
+function rimLight(shader) {
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float edgeLight = pow(1.0 - clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
+    outgoingLight += vec3(.022,.115,.32) * edgeLight;
+    #include <opaque_fragment>
+  `)
+}
+// Measure the light on the mask itself so it follows the eyes at every camera angle.
+const eyePulse={value:1}
+function eyeLight(shader) {
+  shader.uniforms.eyePulse=eyePulse
+  shader.vertexShader='varying vec2 maskPoint;\n'+shader.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\nmaskPoint = position.xz;'
+  )
+  shader.fragmentShader='varying vec2 maskPoint; uniform float eyePulse;\n'+
+    shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 distanceToEye = vec2(abs(maskPoint.x) - .177, maskPoint.y) * vec2(7.7, 5.9);
+      float halo = exp(-dot(distanceToEye, distanceToEye));
+      outgoingLight = vec3(.0005,.001,.005) + eyePulse * halo * vec3(.008,.20,.53);
+      #include <opaque_fragment>
+    `)
+}
+const shadeMaterials=new Map()
+shade.traverse(part=>{
+  if(!part.isMesh) return
+  const m=part.material
+  shadeMaterials.set(m.name,m)
+  if(['Midnight','HoodEdge','MantleCloth'].includes(m.name)) m.onBeforeCompile=rimLight
+  if(['Azure','Ice','Spark'].includes(m.name)) m.emissive.copy(m.color)
+  if(m.name==='Void' && part.parent.name==='NightHood') {
+    part.material=m.clone()
+    part.material.onBeforeCompile=eyeLight
+  }
+})
+const motes=new T.Group()
+motes.name='Motes'
+shade.add(motes)
+const sparkGeometry=new T.OctahedronGeometry(.026)
+for(let i=0;i<7;i++) {
+  const spark=new T.Mesh(sparkGeometry,shadeMaterials.get(i%3?'Azure':'Ice'))
+  motes.add(spark)
 }
 
-const outfits=[0,1,2,3].map(index=>{
+export function swingArms(time=performance.now()/1000,previewShade=null) {
+  arms.forEach((arm,i)=>{
+    arm.rotation.x=-legs[i].rotation.x*.8
+    shadeArms[i].rotation.x=arm.rotation.x
+    shadeLegs[i].rotation.x=legs[i].rotation.x
+  })
+  const pulse=Math.sin(time*2.7)
+  eyePulse.value=.87+.13*pulse
+  shadeMaterials.get('Azure').emissiveIntensity=.9+.21*pulse
+  const moving=previewShade || shade
+  if(!moving.visible) return
+  const stride=previewShade?0:Math.abs(legs[0].rotation.x-legs[1].rotation.x)
+  const mantle=moving.getObjectByName('Mantle')
+  const cowl=moving.getObjectByName('NightHood')
+  mantle.rotation.x=-.06-.22*stride+.041*Math.sin(time*4)
+  mantle.rotation.z=.046*Math.sin(time*3.1)
+  cowl.position.y=1.34+.012*pulse
+  moving.getObjectByName('Motes').children.forEach((mote,i)=>{
+    const age=(time*.57+i/7)%1
+    const side=i%2?-1:1
+    mote.position.set(side*(.33+.36*age+.066*Math.sin(5*time+i)),.24+age*.88,.36+.17*age)
+    const size=Math.sin(Math.PI*age)
+    mote.scale.set(size*.65,size*1.6,size*.65)
+    mote.rotation.z=side*age*.54
+  })
+}
+
+const outfits=[0,1,2].map(index=>{
   const palette=new Map()
-  hero.traverse(part=>{
+  hero.getObjectByName('Traveler').traverse(part=>{
     if(!part.isMesh || palette.has(part.material.name)) return
     const m=part.material.clone()
     if(index===1 && ['Jacket','Hood'].includes(m.name)) m.color.set(0x009d96)
-    if(index===2 && !['Skin','Blush','Nose','Eyes','Glint','Brow'].includes(m.name)) {
-      m.color.set(['Sole','Zip','Trim'].includes(m.name)?0x38415b:0x101324)
-    }
-    if(index===3) {
-      m.color.set(0x060718)
-      if(m.name==='Eyes') m.emissive.set(0x009fff)
+    if(index===2 && !['Skin','Blush','Nose','Eyes','Glint','Brow','Ear','Iris','Freckle'].includes(m.name)) {
+      m.color.set(['Sole','Zip','Trim','Piping'].includes(m.name)?0x38415b:0x101324)
     }
     palette.set(m.name,m)
   })
@@ -107,15 +174,18 @@ const outfits=[0,1,2,3].map(index=>{
 })
 
 export function dress(model,index) {
+  const traveler=model.getObjectByName('Traveler')
+  traveler.visible=index!==3
+  model.getObjectByName('Shade').visible=index===3
+  if(index===3) return
   model.getObjectByName('Hair').visible=index<2
   model.getObjectByName('Braids').visible=index===1
-  model.getObjectByName('Expression').visible=index!==3
-  model.traverse(part=>{
+  traveler.traverse(part=>{
     if(!part.isMesh) return
     part.material=outfits[index].get(part.material.name)
     if(part.material.name==='Brow') part.rotation.z=Math.sign(part.position.x)*(index===2?.47:.11)
     if(part.material.name==='Eyes') {
-      part.scale.set(index===3?.092:.061,index===2?.055:.092,.032)
+      part.scale.set(.061,index===2?.055:.092,.032)
     }
   })
 }
