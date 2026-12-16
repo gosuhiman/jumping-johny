@@ -1,10 +1,12 @@
+import { makeSlide } from './slide.js'
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
 import { hero, dress, pulseEyes, plantMeadow, makeClearing, addBoards, wood, leafCover, prop, liquid, spiritMaterial } from './models.js'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { makeAnimator } from './animation.js'
-import { resolvePlatforms } from './platforms.js'
+import { resolvePlatforms, stride, fall, jumpSpeed } from './platforms.ts'
+import { courses as courseSpecs, stages, shortcut, beamX } from './levels.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene()
@@ -216,7 +218,7 @@ function showPoints() {
   treasure.textContent = 'Skarby · '+points+(points>=5 && !boosted && !treetops.world.visible ? '   I → 10 ♥' : '')
 }
 function center(beam) {
-  return beam[3].position.x
+  return beam.platform.position.x
 }
 function makeCourse(track,count) {
   const finish = 6+7*count
@@ -225,11 +227,9 @@ function makeCourse(track,count) {
     course.push([3.4+7*n,9+7*n,Math.max(1.5,2-.1*n)])
   }
   course.push([finish-2.6,finish+2,5])
-  course.forEach(beam => {
+  const surfaces=course.map(([a,b,w]) => {
     const platform = new T.Group()
     track.add(platform)
-    beam.push(platform)
-    const [a,b,w] = beam
     addBoards(platform,a,b,w,0,12,track===volcano)
     if(track===volcano) for(const side of [-1,1]) {
       box(platform,0xffbb60,side*(w/2-.09),.005,-(a+b)/2,.077,.012,b-a)
@@ -245,9 +245,10 @@ function makeCourse(track,count) {
     if(track===meadow) for(const side of [-1,1]) {
       box(platform,0xfff4ce,side*.13,.032,-b+.25,.34,.02,.078).rotation.y=-side*.53
     }
+    return {a,b,width:w,platform}
   })
   prop(track,'Finish',0,0,-finish)
-  return course
+  return surfaces
 }
 const sky = new T.Group()
 scene.add(sky)
@@ -264,7 +265,7 @@ function makeSky() {
     const d = n*5
     const width = n===0 || n===9 ? 4 : 2.8
     cloud.position.x = n===0 || n===9 ? 0 : .65*Math.sin(n*1.35)
-    path.push([d-1.6,d+1.6,width,cloud])
+    path.push({a:d-1.6,b:d+1.6,width,platform:cloud})
     prop(cloud,'Cloud',0,0,-d).scale.set(width/2,1,1.6)
     if(n>0 && n<9) {
       box(cloud,0x192a62,0,.018,-d+1.04,2.24,.036,.34)
@@ -278,110 +279,6 @@ function makeSky() {
     prop(sky,'Cumulus',x,h,z).scale.set(4,1.9,2)
   }
   return path
-}
-const slideDuration = 5
-const forkStart = .4
-const forkEnd = .75
-let choice = -1
-function slidePoint(t,branch) {
-  let offset
-  if(t<forkStart) {
-    const a = Math.PI*t/forkStart
-    offset = 5*Math.sin(2*a)*Math.sin(a)
-  } else if(t<forkEnd) {
-    const a = Math.PI*(t-forkStart)/(forkEnd-forkStart)
-    offset = branch*7*Math.sin(a)**2
-  } else {
-    const a = Math.PI*(t-forkEnd)/(1-forkEnd)
-    offset = -3*Math.sin(2*a)*Math.sin(a)
-  }
-  const ramp = Math.max(0,(t-.94)/.06)
-  return new T.Vector3(offset,-57*t+2.5*ramp*ramp,-46.6-80*t)
-}
-function buildSlide(start,end,branch=0) {
-  const vertices = [], indices = [], colors = []
-  const rails = [[],[]]
-  const steps = Math.round((end-start)*320)
-  for(let i=0;i<=steps;i++) {
-    const t = start+(end-start)*i/steps
-    const p = slidePoint(t,branch)
-    const gap = Math.abs(p.x)
-    for(let j=0;j<=16;j++) {
-      const inner = branch*(j-8)<0
-      const u = (j-8)/8*(inner ? Math.min(1,gap/1.65) : 1)
-      const v = p.clone()
-      v.x += 1.65*u
-      v.y += .88*u**4
-      if((j===0 || j===16) && (!inner || gap>=1.65)) rails[j/16].push(v)
-      vertices.push(v.x,v.y,v.z)
-      const chevron = (i+Math.abs(j-8)*.6)%24<3
-      const stripe = i%24>=12 && i%24<=13
-      const color = new T.Color(chevron || stripe ? 0x071c62 : Math.abs(u)>.7 ? 0x1264e9 : 0x17bcff)
-      colors.push(color.r,color.g,color.b)
-      const k = i*17+j
-      if(i && j) indices.push(k-18,k-17,k,k-18,k,k-1)
-    }
-  }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  const slide = new T.Mesh(geo,new T.MeshStandardMaterial({
-    vertexColors:true,side:T.DoubleSide,roughness:.27,metalness:.16
-  }))
-  slide.receiveShadow = slide.castShadow = true
-  sky.add(slide)
-  for(const rail of rails) {
-    shape(sky,new T.TubeGeometry(new T.CatmullRomCurve3(rail),steps,.12,8),0x102e8b,0,0,0)
-  }
-}
-buildSlide(0,forkStart)
-buildSlide(forkStart,forkEnd,-1)
-buildSlide(forkStart,forkEnd,1)
-buildSlide(forkEnd,1)
-for(let i=0;i<32;i++) {
-  const p=slidePoint(i/32,0)
-  prop(sky,'Cumulus',(i%2?1:-1)*(13+i%6),p.y-7-i%4,p.z).scale.set(4,2,3)
-}
-const rampEnd = slidePoint(1,0)
-const landingY = -64
-const finishZ = rampEnd.z-12
-prop(sky,'Cloud',0,landingY,finishZ).scale.set(4,1.6,4)
-prop(sky,'Finish',0,landingY,finishZ-2)
-let rideTime = null
-let entrance
-function ride(dt) {
-  rideTime += dt
-  const approach = .4
-  const progress = T.MathUtils.clamp((rideTime-approach)/(slideDuration-approach),0,1)
-  const t = progress*(.65+.35*progress)
-  if(t<forkStart) {
-    if(pressed('ArrowLeft','KeyA')) choice = -1
-    if(pressed('ArrowRight','KeyD')) choice = 1
-    info.textContent = choice<0 ? '← Lewa trasa · Zmień →' : 'Zmień ← · Prawa trasa →'
-  } else info.textContent = t<forkEnd ? (choice<0 ? 'W lewo!' : 'W prawo!') : 'Do flagi!'
-  const p = slidePoint(t,choice)
-  const dir = slidePoint(Math.min(1,t+.005),choice).sub(slidePoint(Math.max(0,t-.005),choice)).normalize()
-  const air = Math.min(1,Math.max(0,rideTime-slideDuration))
-  // Reach the lip on top of the cloud before following the downhill curve.
-  if(rideTime<approach) p.lerp(entrance,1-rideTime/approach)
-  const seat = .19*T.MathUtils.smoothstep(rideTime,0,approach)
-  p.z -= 12*air
-  p.y += seat+(landingY-rampEnd.y-seat)*air+14*air*(1-air)
-  hero.position.copy(p)
-  const pose=air===0?'slide':air<1?'air':'win'
-  actor.move(pose,0,0,4.5-22*air,-.28*dir.x,Math.atan2(-dir.x,-dir.z))
-  // See past the uphill rim and the rider's head on steep sections.
-  const side=T.MathUtils.smoothstep(rideTime,0,1.15)*(1-T.MathUtils.smoothstep(air,0,1))
-  const angle=2.28*side
-  const distance=5.3-1.55*side
-  camera.position.set(p.x+distance*Math.sin(angle),p.y+4.6-side,p.z+distance*Math.cos(angle))
-  camera.lookAt(p.x,p.y+.25+.42*side,p.z-2.2+2.2*side)
-  if(air===1) {
-    info.textContent='Za chwilę kraina macek!'
-    if(rideTime>=slideDuration+1.65) startLevel(3)
-  }
 }
 const purple = new T.Group()
 purple.visible = false
@@ -422,7 +319,7 @@ function makePurple() {
     const pad = new T.Group()
     purple.add(pad)
     const d = 5*i
-    path.push([d-1.7,d+1.7,3.4,pad])
+    path.push({a:d-1.7,b:d+1.7,width:3.4,platform:pad})
     prop(pad,'NightPad',0,0,-d)
     if(i===0 || i===15) continue
     const spikeSide = i%3===0 ? (i%2 ? 1 : -1) : 0
@@ -459,33 +356,31 @@ function makePurple() {
   }
   return path
 }
-const courses = [
-  makeCourse(meadow,3),
-  makeCourse(volcano,6),
-  makeSky(),
-  makePurple()
-]
-const floors=courses.map((path,index)=>path.map(([a,b,width,platform],i)=>({
-  a,b,width,platform,i,h:0,thickness:[.44,.44,1,.66][index]
-})))
-floors[0].push({x:tree.position.x,a:11.5,b:19.65,h:0,width:3.8,thickness:8,tree:true})
+const tracks={meadow, lava:volcano, sky, purple}
+const routes={
+  meadow:makeCourse(meadow,3), lava:makeCourse(volcano,6),
+  sky:makeSky(), purple:makePurple()
+}
+const floors={}
+for(const [id,path] of Object.entries(routes)) {
+  floors[id]=path.map((surface,i)=>({...surface,i,h:0,thickness:courseSpecs[id].thickness}))
+}
+floors.meadow.push({x:tree.position.x,a:11.5,b:19.65,h:0,width:3.8,thickness:8,tree:true})
 for(const [x,d,r] of stones) {
-  floors[1].push({x,a:d-r,b:d+r,h:0,width:2*r,round:true,thickness:6,stone:true})
+  floors.lava.push({x,a:d-r,b:d+r,h:0,width:2*r,round:true,thickness:6,stone:true})
 }
 let motionTime = 0
 function moveBeams(dt) {
   motionTime += dt
   for(let i=1;i<course.length-1;i++) {
-    const position = course[i][3].position
-    const next = level>=2
-      ? .78*Math.sin(motionTime*1.4+i*1.35)
-      : (.55+.045*i)*Math.sin(motionTime*1.25+i*.85)
+    const position = course[i].platform.position
+    const next=beamX(courseSpecs[level].motion,motionTime,i)
     if(grounded && checkpoint===i) x += next-position.x
     position.x = next
   }
 }
-let level = 0
-let course = courses[level]
+let level = 'meadow'
+let course = routes[level]
 volcano.visible = false
 
 scene.add(hero)
@@ -504,6 +399,7 @@ for(let i=0;i<4;i++) {
 }
 const menuActors=preview.children.map((copy,i)=>makeAnimator(copy,i*1.17))
 const keys = new Set()
+const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
 const target = new T.Group()
@@ -645,7 +541,7 @@ function updatePurple(dt,lastY) {
     mist.rotation.y = purpleTime+i
     mist.material.opacity = .44*Math.sin(Math.PI*t)
   })
-  const pad = course[checkpoint][3]
+  const pad = course[checkpoint].platform
   if(grounded && (x-pad.position.x)*pad.userData.spikeSide>=1) {
     lives = 0
     info.textContent = 'Kolce!'
@@ -698,7 +594,7 @@ let lives = 3
 let restartDelay = 0
 let heartDisplay = ''
 function showLives() {
-  const total = boosted ? 10 : level===2 ? 4 : 3
+  const total = boosted ? 10 : level==='sky' ? 4 : 3
   if(heartDisplay===lives+'/'+total) return
   heartDisplay = lives+'/'+total
   hearts.className = boosted ? 'boost' : ''
@@ -708,7 +604,7 @@ function showLives() {
 }
 let ghostTime = 0
 const ghostMaterials = [0x91ecff,0xd3a4ff,0xff9ecb].map(spiritMaterial)
-const ghosts = Array.from({length:courses[2].length-1},(_,n) => {
+const ghosts = Array.from({length:routes.sky.length-1},(_,n) => {
   const body=prop(scene,'Wisp')
   body.traverse(part=>{
     if(part.material?.name!=='Spirit') return
@@ -718,13 +614,13 @@ const ghosts = Array.from({length:courses[2].length-1},(_,n) => {
 })
 function resetGhosts() {
   ghostTime = 0
-  lives = level===2 ? 4 : 3
+  lives = level==='sky' ? 4 : 3
   ghosts.forEach((g,n) => {
-    g.body.visible = level===2 || (level!==3 && n<3)
+    g.body.visible = level==='sky' || (level!=='purple' && n<3)
     if(!g.body.visible) return
-    g.home = course[level===2 ? (n || 4) : level ? 2+n*2 : 1+n]
-    g.body.position.set(center(g.home),.62,-(g.home[0]+g.home[1])/2)
-    if(level===2 && n===0) g.body.position.x += 1.5
+    g.home = course[level==='sky' ? (n || 4) : level==='lava' ? 2+n*2 : 1+n]
+    g.body.position.set(center(g.home),.62,-(g.home.a+g.home.b)/2)
+    if(level==='sky' && n===0) g.body.position.x += 1.5
     g.near = 0
   })
 }
@@ -734,10 +630,10 @@ function updateGhosts(dt,lastY) {
   for(const g of ghosts) {
     if(!g.body.visible) continue
     const p = g.body.position
-    const phase = ghostTime*1.6+g.home[0]+(level===2 && g===ghosts[0] ? Math.PI : 0)
+    const phase = ghostTime*1.6+g.home.a+(level==='sky' && g===ghosts[0] ? Math.PI : 0)
     const chase = Math.hypot(p.x-x,p.z+s)<5 && y>=0 && !won
     const tx = chase ? x : center(g.home)+Math.sin(phase)*.85
-    const tz = chase ? -s-.58 : -(g.home[0]+g.home[1])/2+Math.cos(phase)*1.8
+    const tz = chase ? -s-.58 : -(g.home.a+g.home.b)/2+Math.cos(phase)*1.8
     const step = Math.min(1,dt*(chase ? 3 : 1.65)/Math.max(.001,Math.hypot(tx-p.x,tz-p.z)))
     p.x += (tx-p.x)*step
     p.z += (tz-p.z)*step
@@ -768,14 +664,14 @@ resetGhosts()
 function reset(i) {
   actor.reset(yaw)
   cloudTimer.hidden = true
-  if(level===2) for(const beam of course) {
-    beam[3].visible = true
-    beam[3].userData.strength = 1
+  if(level==='sky') for(const beam of course) {
+    beam.platform.visible = true
+    beam.platform.userData.strength = 1
   }
   for(const g of ghosts) g.near = 0
-  s = i ? course[i][0]+1 : 0
+  s = i ? course[i].a+1 : 0
   x = center(course[i])
-  y = level===1 && i===0 ? 6 : 0
+  y = level==='lava' && i===0 ? 6 : 0
   speed = 0
   grounded = y===0
   checkpoint = i
@@ -789,10 +685,9 @@ const team=makeTeam(scene,preview,keys,()=>{
 const treetops = makeTreetops({scene,box,oval,shape,hero,actor,camera,info,warning,team,
   award(){ points+=5; showPoints() }})
 function startTreetops(atHoney=false,stage='forest') {
-  startLevel(3)
-  purple.visible=false
+  resetStage(stage)
+  for(const g of ghosts) g.body.visible=false
   hearts.hidden=true
-  warning.textContent=''
   treetops.start(atHoney,stage)
   showPoints()
 }
@@ -801,59 +696,60 @@ function chooseStage(yes) {
   if(nextStage.hidden) return
   nextStage.hidden = true
   keys.clear()
-  if(yes) startTreetops()
+  if(yes) startLevel(courseSpecs[level].next)
   else info.textContent = 'Brawo! Koniec gry 🏆'
 }
 document.querySelector('#yes').onclick = () => chooseStage(true)
 document.querySelector('#no').onclick = () => chooseStage(false)
-function startLevel(index) {
-  treetops.world.visible = false
+function resetStage(id) {
+  level=id
+  for(const [name,track] of Object.entries(tracks)) track.visible=name===id
+  treetops.world.visible=false
+  slide.cancel()
+  won=caught=target.visible=strikeZone.visible=hit=false
+  keys.clear()
+  nextStage.hidden=cloudTimer.hidden=true
+  warning.textContent=''
+  restartDelay=yaw=motionTime=purpleTime=protection=0
+  untilShot=shotInterval
+}
+function startLevel(id) {
+  if(Object.hasOwn(stages,id)) return startTreetops(false,id)
+  resetStage(id)
+  course=routes[id]
+  const spec=courseSpecs[id]
   boosted = false
-  if(index===1) loot.visible=true
-  if(index===0) treeLoot.visible=true
-  protection=0
+  if(id==='lava') loot.visible=true
+  if(id==='meadow') treeLoot.visible=true
   for(const guard of guards) guard.body.visible=true
   showPoints()
-  hearts.hidden = false
-  nextStage.hidden = true
-  yaw = 0
-  rideTime = null
-  restartDelay = 0
-  level = index
-  motionTime = 0
-  course = courses[level]
-  meadow.visible = level === 0
-  volcano.visible = level === 1
-  sky.visible = level === 2
-  purple.visible = level === 3
-  purpleTime = 0
-  caught = strikeZone.visible = false
+  hearts.hidden=false
   for(const beast of beasts) {
     beast.visible = true
     beast.position.copy(beast.userData.home)
   }
-  scene.background.set([0x89dcff,0x69223b,0x579cf6,0x4c157e][level])
-  scene.fog.color.set([0xadeaff,0xee5340,0xffdaee,0xbb66e9][level])
-  untilShot = shotInterval
-  target.visible = hit = false
+  scene.background.set(spec.background)
+  scene.fog.color.set(spec.fog)
   resetGhosts()
   reset(0)
 }
 let yaw = 0
 window.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('mousemove',e=>{
-  if((e.buttons & 2) && rideTime===null && !won) yaw -= e.movementX*.006
+  if((e.buttons & 2) && !slide.active && !won) yaw -= e.movementX*.006
 })
 const localPreview = import.meta.env.DEV && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)
+const slide=makeSlide({sky,shape,hero,actor,camera,info,pressed})
 const pick = document.querySelector('#pick')
 function newGame() {
   team.leave()
   points=0
   loot.visible=true
-  startLevel(0)
+  startLevel('meadow')
   pick.hidden=false
   clearing.visible=true
   meadow.visible=false
+  for(const g of ghosts) g.body.visible=false
   hero.visible=false
   hero.position.set(-.98,0,0)
   hero.rotation.set(0,Math.PI,0)
@@ -863,6 +759,7 @@ function chooseHero(index) {
   pick.hidden=true
   clearing.visible=false
   meadow.visible=true
+  resetGhosts()
   hero.visible=true
   dress(hero,index)
   actor.reset()
@@ -907,26 +804,22 @@ window.addEventListener('keydown', e => {
     return
   }
   keys.add(e.code)
-  if(e.code==='KeyT') startTreetops(false,'sea')
-  if(localPreview && e.code==='KeyK') startTreetops(false,'acid')
-  if(e.code==='KeyO' && treetops.world.visible && !won) treetops.boat()
-  if(localPreview && e.code==='KeyF') startTreetops()
+  const destination=shortcut(e.code,localPreview)
+  if(destination) return startLevel(destination)
+  if(e.code==='KeyO' && treetops.world.visible) treetops.boat()
   if(localPreview && e.code==='KeyU') startTreetops(true)
-  if(localPreview && e.code==='KeyC') startLevel(1)
   if(e.code==='KeyI' && points>=5 && !boosted && !won && !treetops.world.visible &&
-     !restartDelay && !caught && rideTime===null) {
+     !restartDelay && !caught && !slide.active) {
     points-=5
     boosted=true
     lives=10
     showLives()
     showPoints()
   }
-  if(e.code==='KeyR') startLevel(0)
-  if(localPreview && e.code==='KeyP') startLevel(2)
-  if(localPreview && e.code==='KeyY') startLevel(3)
+  if(slide.active) return
   if(e.code==='Space' && treetops.world.visible) treetops.jump()
   else if(e.code==='Space' && grounded && !won) {
-    speed=8
+    speed=jumpSpeed
     grounded=false
   }
 })
@@ -935,7 +828,6 @@ window.addEventListener('keyup', e => {
   keys.delete(e.code)
 })
 window.addEventListener('blur', () => keys.clear())
-const pressed = (a,b) => Number(keys.has(a)||keys.has(b))
 function update(dt, elapsed = dt) {
   simulate(dt,elapsed)
   if(clearing.visible) {
@@ -955,46 +847,48 @@ function simulate(dt,elapsed) {
   if(won) return
   if(caught) {
     purpleTime += elapsed
-    if(purpleTime%10>=3.7) startLevel(2)
+    if(purpleTime%10>=3.7) startLevel('sky')
     return
   }
-  if(rideTime!==null) return ride(dt)
+  if(slide.active) {
+    if(slide.update(dt)) startLevel(courseSpecs[level].next)
+    return
+  }
   if(restartDelay>0) {
     restartDelay -= elapsed
     if(restartDelay>0) return
     startLevel(level)
     return simulate(0,0)
   }
-  if(level!==0 && !treetops.world.visible) moveBeams(dt)
   const right = pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA')
   const forward = pressed('ArrowUp','KeyW')-pressed('ArrowDown','KeyS')
   const dx = right*Math.cos(yaw)-forward*Math.sin(yaw)
   const ds = forward*Math.cos(yaw)+right*Math.sin(yaw)
   if(treetops.world.visible) {
     const result=treetops.update(dt,dx,ds,yaw)
-    if(typeof result==='string') startTreetops(false,result)
+    if(typeof result==='string') startLevel(result)
     else won=!!result
     return
   }
-  const stride = 4.8*dt/Math.max(1,Math.hypot(dx,ds))
-  x+=dx*stride
-  s+=ds*stride
-  speed-=22*dt
+  if(courseSpecs[level].motion!=='still') moveBeams(dt)
+  const distance=stride(dt,dx,ds)
+  x+=dx*distance
+  s+=ds*distance
   const lastY=y
-  y+=speed*dt
+  ;({y,vy:speed}=fall(y,speed,dt))
   const contact=resolvePlatforms(floors[level],x,s,lastY,y,speed)
   ;({x,d:s,y,vy:speed}=contact)
   const i=contact.floor?.i??-1
   const stone=contact.floor?.stone
-  alcove.visible=level===1 && x>7 && s>11
+  alcove.visible=level==='lava' && x>7 && s>11
   const treeX=Math.abs(x-tree.position.x)
   const depth=s+tree.position.z
-  const inTree=contact.floor?.tree || (level===0 && treeX<=1.9 && depth>=-1.7 && depth<=6.45)
-  foliage.visible=level!==0 || treeX>2.65 || depth< -2 || depth>7
+  const inTree=contact.floor?.tree || (level==='meadow' && treeX<=1.9 && depth>=-1.7 && depth<=6.45)
+  foliage.visible=level!=='meadow' || treeX>2.65 || depth< -2 || depth>7
   hollow.visible=inTree && depth>1.7
   door.visible=!hollow.visible
   grounded=!!contact.floor
-  if(level<=1) guardHit(elapsed,lastY)
+  if(level==='meadow' || level==='lava') guardHit(elapsed,lastY)
   if(grounded) {
     y=speed=0
     checkpoint=inTree ? 2 : stone ? 0 : i
@@ -1003,54 +897,51 @@ function simulate(dt,elapsed) {
       collectTreasure(loot)
     }
     if(i===course.length-1) {
-      if(level===3) {
+      if(courseSpecs[level].exit==='question') {
         won=true
         keys.clear()
         nextStage.hidden = false
         target.visible = strikeZone.visible = false
-      } else if(level<2) {
-        startLevel(level+1)
+      } else if(courseSpecs[level].exit==='direct') {
+        startLevel(courseSpecs[level].next)
         return simulate(0,0)
       } else {
-        choice = -1
-        entrance = new T.Vector3(x,0,-s)
-        rideTime = 0
         grounded = target.visible = false
         cloudTimer.hidden = true
         warning.textContent = ''
         info.textContent = 'Zjeżdżamy!'
-        return ride(0)
+        return slide.begin(x,s)
       }
     }
   }
-  const onCloud = level===2 && grounded && i>0 && !won
+  const onCloud = level==='sky' && grounded && i>0 && !won
   cloudTimer.hidden = !onCloud
-  if(level===2) course.forEach((beam,n)=>{
-    const data = beam[3].userData
+  if(level==='sky') course.forEach((beam,n)=>{
+    const data = beam.platform.userData
     const bar = data.bar
     if(!bar) return
     const change = onCloud && n===i ? -elapsed/cloudDuration : elapsed/recoverySeconds
     const left = data.strength = T.MathUtils.clamp(data.strength+change,0,1)
-    if(left===1) beam[3].visible = true
+    if(left===1) beam.platform.visible = true
     bar.scale.x = left
     bar.position.x = (left-1)*1.05
     bar.material.color.set(left<.33 ? 0xff2444 : left<.66 ? 0xffbc22 : 0x21df85)
   })
   if(onCloud) {
-    cloudTimer.value = course[i][3].userData.strength*cloudDuration
+    cloudTimer.value = course[i].platform.userData.strength*cloudDuration
     if(cloudTimer.value<=1e-8) {
-      course[i][3].visible = false
+      course[i].platform.visible = false
       grounded = false
     }
   }
-  if(level===3 && !won) updatePurple(elapsed,lastY)
+  if(level==='purple' && !won) updatePurple(elapsed,lastY)
   if(caught) {
     info.textContent = 'Macki! Wracasz do Nieba!'
     return
   }
   const struck = updateLaser(elapsed)
   if(struck || y < -5) {
-    reset(level===2 ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
+    reset(level==='sky' ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2))
     return simulate(0,0)
   }
   if(lives===0 || updateGhosts(elapsed,lastY)) {
@@ -1064,15 +955,15 @@ function simulate(dt,elapsed) {
   actor.move(grounded?'ground':'air',dx,ds,speed,balance)
   camera.position.set(x+5.3*Math.sin(yaw),4.6+Math.max(0,y)*.35,5.3*Math.cos(yaw)-s)
   camera.lookAt(x-2.2*Math.sin(yaw),.25+Math.max(0,y-1.6)*.8,-s-2.2*Math.cos(yaw))
-  if(level===3 && strikeZone.visible && purpleTime%10<3) {
+  if(level==='purple' && strikeZone.visible && purpleTime%10<3) {
     warning.textContent = 'Macki za '+Math.ceil(3-purpleTime%10)+' s!'
   }
   if(inTree && !warning.textContent) warning.textContent=treeLoot.visible?'Wejdź do pnia!':'Skarb zebrany!'
   if(protection>0) warning.textContent='Strażnik! −2 ♥'
-  const title = ['1 · Łąka · Belki','2 · Lawa · Belki','3 · Niebo · Chmurki','4 · Kraina macek'][level]
+  const title=courseSpecs[level].title
   info.textContent=won ? 'Brawo! Meta! 🏆' : y<-.1 ? 'Druga szansa!' : title+' '+checkpoint+' / '+(course.length-2)
   if (!won && untilShot <= 3) {
-    info.textContent = untilShot > 0 ? 'Uciekaj! Laser za ' + Math.ceil(untilShot) + ' s' : hit ? (level===2 ? 'Chmurkę wstecz!' : 'Od początku poziomu!') : 'Udało się uniknąć lasera!'
+    info.textContent = untilShot > 0 ? 'Uciekaj! Laser za ' + Math.ceil(untilShot) + ' s' : hit ? (level==='sky' ? 'Chmurkę wstecz!' : 'Od początku poziomu!') : 'Udało się uniknąć lasera!'
   }
 }
 let previous=performance.now()

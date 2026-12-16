@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { stride } from './platforms.ts'
 import { prop, liquid, stoneCover, wood } from './models.js'
 
 export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warning,award},world,stage) {
@@ -134,7 +135,7 @@ export function makeAdventure({scene,box,oval,shape,hero,actor,camera,info,warni
     }
     const p=hero.position
     const prevX=p.x,prevZ=p.z
-    const speed=(mode==='boat'?10:4.8)*dt/Math.max(1,Math.hypot(dx,ds))
+    const speed=stride(dt,dx,ds,mode==='boat'?10:undefined)
     const x=p.x+dx*speed-islandX
     const z=p.z-ds*speed+islandD
     const radius=Math.hypot(x,z)

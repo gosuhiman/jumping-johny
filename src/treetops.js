@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { resolvePlatforms } from './platforms.js'
+import { resolvePlatforms, stride, fall, jumpSpeed } from './platforms.ts'
+import { stages } from './levels.ts'
 import { makeAdventure } from './adventure.js'
 import { addBoards, canopy, leafCover, prop, wood } from './models.js'
 
@@ -8,7 +9,7 @@ export function makeTreetops(context) {
   context.scene.add(world)
   world.visible = false
   const sides = [false,true].map(back=>makeSide(context,world,back))
-  const stages = {}
+  const stageIndices = new Map()
   let side = 0
   let flip = 0
   function start(atHoney=false,stage='forest') {
@@ -16,8 +17,8 @@ export function makeTreetops(context) {
     flip = 0
     sides[side].world.visible=false
     if(stage!=='forest') {
-      if(!stages[stage]) stages[stage]=sides.push(makeSide(context,world,true,stage))-1
-      side=stages[stage]
+      if(!stageIndices.has(stage)) stageIndices.set(stage,sides.push(makeSide(context,world,true,stage))-1)
+      side=stageIndices.get(stage)
       sides[side].start()
       return
     }
@@ -40,7 +41,7 @@ export function makeTreetops(context) {
     }
     const result=sides[side].update(dt,dx,ds,yaw)
     if(!result) return false
-    if(side===1) return 'sea'
+    if(side===1) return stages.forest.next
     if(side>1) return result
     flip=.001
     return false
@@ -51,6 +52,7 @@ export function makeTreetops(context) {
 function makeSide(context,parent,back,stage='forest') {
   const {scene,box,oval,shape,hero,actor,camera,info,warning}=context
   const extra=stage!=='forest'
+  const spec=stages[stage]
   const world = new T.Group()
   world.visible = false
   parent.add(world)
@@ -134,10 +136,10 @@ function makeSide(context,parent,back,stage='forest') {
     stump(58.5,-1.4)
     rope(60,64,-1.4)
     deck(64,67,-1.4)
-    const count=stage==='sea'?4:6
+    const count=spec.blinking
     for(let i=0;i<count;i++) {
       const a=68+i*3.3
-      const platform=deck(a,a+2.25,-1.4,stage==='sea'?2.6:2,i%2?.55:-.55)
+      const platform=deck(a,a+2.25,-1.4,spec.width,i%2?.55:-.55)
       const light=box(platform,0x24ffee,0,-1.48,-a-1.125,1.8,.18,2,.05)
       blinking.push({platform,light})
     }
@@ -191,7 +193,7 @@ function makeSide(context,parent,back,stage='forest') {
   function jump() {
     if(standing && !climbing && !adventure?.away) {
       if(extra) adventure.takeoff(x,d,y,standing)
-      vy=8
+      vy=jumpSpeed
       standing=null
     }
   }
@@ -205,8 +207,7 @@ function makeSide(context,parent,back,stage='forest') {
     }
     time+=dt
     for(const [i,p] of blinking.entries()) {
-      const beat=stage==='sea'?.83:.71
-      const phase=(time/beat+i)%2
+      const phase=(time/spec.beat+i)%2
       p.platform.visible=phase<1 || context.team.protected()
       p.light.material.color.set(phase>.74?0xff455a:0x24ffee)
     }
@@ -221,16 +222,16 @@ function makeSide(context,parent,back,stage='forest') {
     }
     const oldY=y
     if(!climbing) {
-      x+=dx*dt*4.8
+      const distance=stride(dt,dx,ds)
+      x+=dx*distance
       const prev=d
-      d+=ds*dt*4.8
+      d+=ds*distance
       if(prev<24 && d>=23.55 && y<.4 && y>=-1.85 && Math.abs(x)<2) {
         d=23.55
         if(ds>0 && Math.abs(x)<.85) climbing=true
       }
       if(!unlocked) d=Math.min(d,48.45)
-      vy-=22*dt
-      y+=vy*dt
+      ;({y,vy}=fall(y,vy,dt))
     }
     if(climbing) {
       y=Math.min(.4,oldY+dt*2.6)
@@ -272,10 +273,10 @@ function makeSide(context,parent,back,stage='forest') {
     camera.lookAt(x-2*Math.sin(yaw),h-.15,-d-2*Math.cos(yaw))
     const done=unlocked && !!standing && (back ? d>=finish-1 : Math.hypot(x/2.1,(d-52)/1.55)<=1)
     if(extra) {
-      info.textContent=(done?'Brawo!':stage==='sea'?'Morze':'Kwas')+'  ★ '+stars+'/'+boards.length
+      info.textContent=(done?'Brawo!':spec.title)+'  ★ '+stars+'/'+boards.length
       warning.textContent=adventure.hint || (d>40 && !unlocked?'Klucz został za startem!':
         d>62?'Skacz w rytm błysków!':d>19 && d<24?'Wspinaj się po miodzie!':'')
-      return done && (stage==='sea'?'acid':true)
+      return done && (spec.next??true)
     }
     info.textContent=(done && back?'Brawo! Meta!':back?'Upu-upu · 2':'Upu-upu · 1')+'  ★ '+stars+'/3'
     warning.textContent=done?'':!back && unlocked && d<1?'Masz klucz!':standing?.rope?'Trzymaj równowagę!':
