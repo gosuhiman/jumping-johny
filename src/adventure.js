@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export function makeAdventure({scene,box,oval,shape,hero,legs,shadow,camera,info,warning,award},world,stage) {
+export function makeAdventure({scene,box,oval,shape,hero,legs,camera,info,warning,award},world,stage) {
   const sea=stage==='sea'
   const group=()=>{
     const object=new T.Group()
@@ -167,7 +167,6 @@ export function makeAdventure({scene,box,oval,shape,hero,legs,shadow,camera,info
         if(!sea) returning=true
       }
     }
-    shadow.visible=false
     hero.rotation.set(0,mode==='boat'?yaw:Math.atan2(-dx,ds),0)
     legs[0].rotation.x=legs[1].rotation.x=0
     camera.position.set(p.x+6*Math.sin(yaw),p.y+6,p.z+6*Math.cos(yaw))

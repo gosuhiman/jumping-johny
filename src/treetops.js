@@ -47,7 +47,7 @@ export function makeTreetops(context) {
 }
 
 function makeSide(context,parent,back,stage='forest') {
-  const {scene,box,oval,shape,hero,legs,shadow,camera,info,warning}=context
+  const {scene,box,oval,shape,hero,legs,camera,info,warning}=context
   const extra=stage!=='forest'
   const world = new T.Group()
   world.visible = false
@@ -285,8 +285,6 @@ function makeSide(context,parent,back,stage='forest') {
       key.visible=false
     }
     if(unlocked) gate.position.y=Math.min(4,gate.position.y+dt*5)
-    shadow.visible=!!floor && y>=floor.h && !climbing
-    shadow.position.set(x,(floor?.h||0)+.03,-d)
     hero.position.set(x,y,-d)
     hero.rotation.set(0,dx||ds ? Math.atan2(-dx,ds) : yaw,standing?.rope ? -x : 0)
     legs[0].rotation.x=climbing ? Math.sin(time*12) : standing ? Math.sin(d*3)*.5 : .6

@@ -8,6 +8,8 @@ scene.background = new T.Color(0x89dcff)
 scene.fog = new T.Fog(0xadeaff, 18, 68)
 const camera = new T.PerspectiveCamera(54, 1, 0.05, 120)
 const renderer = new T.WebGLRenderer({ antialias: true })
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = T.PCFShadowMap
 document.body.append(renderer.domElement)
 function resize() {
   camera.aspect = innerWidth / innerHeight
@@ -19,11 +21,34 @@ resize()
 window.addEventListener('resize', resize)
 scene.add(new T.HemisphereLight(0xfffaff, 0xffdfbc, 1.85))
 const sun = new T.DirectionalLight(0xfff3cc, 2.1)
-sun.position.set(6, 10, 4)
-scene.add(sun)
+const sunDirection = new T.Vector3(6, 10, 4).normalize()
+const shadowRight = new T.Vector3().crossVectors(sun.up, sunDirection).normalize()
+const shadowUp = new T.Vector3().crossVectors(sunDirection, shadowRight)
+const shadowExtent = 16
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.camera = new T.OrthographicCamera(
+  -shadowExtent, shadowExtent, shadowExtent, -shadowExtent, 1, 84
+)
+sun.shadow.normalBias = .018
+sun.shadow.bias = -.00012
+sun.shadow.radius = 2
+scene.add(sun, sun.target)
+
+function followWithSun(position) {
+  // Keep the shadow grid aligned to the world as the player moves.
+  const step = 2 * shadowExtent / sun.shadow.mapSize.x
+  const target = sun.target.position.copy(position)
+  for(const axis of [shadowRight, shadowUp]) {
+    const distance = target.dot(axis)
+    target.addScaledVector(axis, Math.round(distance / step) * step - distance)
+  }
+  sun.position.copy(target).addScaledVector(sunDirection, 36)
+}
 
 function shape(parent, geometry, color, x, y, z) {
   const mesh = new T.Mesh(geometry, new T.MeshStandardMaterial({ color }))
+  mesh.castShadow = mesh.receiveShadow = true
   mesh.position.set(x, y, z)
   parent.add(mesh)
   return mesh
@@ -311,7 +336,9 @@ function buildSlide(start,end,branch=0) {
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.setIndex(indices)
   geo.computeVertexNormals()
-  sky.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})))
+  const slide = new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide}))
+  slide.receiveShadow = slide.castShadow = true
+  sky.add(slide)
   for(const rail of rails) {
     shape(sky,new T.TubeGeometry(new T.CatmullRomCurve3(rail),steps,.12,8),0x102e8b,0,0,0)
   }
@@ -430,6 +457,7 @@ function makePurple() {
     const mist = shape(purple,new T.TubeGeometry(curl,32,.085,6),0xf9aeff,
       side*(3+Math.random()*5),-5,4-i*2.15)
     mist.material.transparent = true
+    mist.castShadow = false
     mist.material.depthWrite = false
     fumes.push(mist)
     if(i%3===0) {
@@ -486,7 +514,6 @@ for(const side of [-1,1]) {
   box(leg,0x25376e,0,-.16,0,.25,.35,.27,.06)
   box(leg,0xfff8dc,0,-.34,-.06,.28,.2,.44,.07)
 }
-const shadow = oval(scene,0x874329,0,.036,0,.45,.012,.33)
 const braids = new T.Group()
 hero.add(braids)
 for(const side of [-1,1]) {
@@ -594,6 +621,7 @@ const pebble = shape(purple,new T.DodecahedronGeometry(.32),0x554760,0,0,0)
 const ripple = shape(purple,new T.RingGeometry(.9,1,48),0xf5caff,0,-5.75,0)
 ripple.rotation.x = -Math.PI/2
 ripple.material.transparent = true
+ripple.castShadow = false
 const drops = Array.from({length:12},()=>oval(purple,0xdfa6ff,0,0,0,.09,.16,.09))
 let audio
 function enableAudio() {
@@ -798,7 +826,7 @@ let costume=0
 const team=makeTeam(scene,preview,keys,()=>{
   if(!basketMode) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))
 })
-const treetops = makeTreetops({scene,box,oval,shape,hero,legs,shadow,camera,info,warning,team,
+const treetops = makeTreetops({scene,box,oval,shape,hero,legs,camera,info,warning,team,
   award(){ points+=5; showPoints() }})
 function startTreetops(atHoney=false,stage='forest') {
   startLevel(3)
@@ -865,7 +893,7 @@ function newGame() {
   startLevel(0)
   pick.hidden=false
   preview.visible=true
-  shadow.visible=hero.visible=false
+  hero.visible=false
   hero.position.set(-.98,0,0)
   hero.rotation.set(0,Math.PI,0)
   for(const leg of legs) leg.rotation.x=0
@@ -874,7 +902,7 @@ function chooseHero(index) {
   costume=index
   pick.hidden=true
   preview.visible=false
-  hero.visible=shadow.visible=true
+  hero.visible=true
   dress(hero,index)
   keys.clear()
   enableAudio()
@@ -993,8 +1021,6 @@ function update(dt, elapsed = dt) {
   door.visible=!hollow.visible
   const overPlatform=i>=0 || !!stone || inTree
   grounded=overPlatform && lastY>=0 && y<=0
-  shadow.visible=overPlatform && (grounded || y>=0)
-  shadow.position.set(x,.04,-s)
   if(level<=1) guardHit(elapsed,lastY)
   if(grounded) {
     y=speed=0
@@ -1016,7 +1042,7 @@ function update(dt, elapsed = dt) {
         choice = -1
         entrance = new T.Vector3(x,0,-s)
         rideTime = 0
-        grounded = shadow.visible = target.visible = false
+        grounded = target.visible = false
         cloudTimer.hidden = true
         warning.textContent = ''
         info.textContent = 'Zjeżdżamy!'
@@ -1041,7 +1067,7 @@ function update(dt, elapsed = dt) {
     cloudTimer.value = course[i][3].userData.strength*cloudDuration
     if(cloudTimer.value<=1e-8) {
       course[i][3].visible = false
-      grounded = shadow.visible = false
+      grounded = false
     }
   }
   if(level===3 && !won) updatePurple(elapsed,lastY)
@@ -1095,6 +1121,7 @@ renderer.setAnimationLoop(time => {
     })
   }
   previous=time
+  followWithSun(hero.position)
   renderer.render(scene,camera)
   basketScreen.hidden=true
 })
