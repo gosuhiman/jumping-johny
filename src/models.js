@@ -11,6 +11,8 @@ import stoneUrl from './art/stone.svg'
 import surfUrl from './art/surf.svg'
 import magmaUrl from './art/magma.svg'
 import acidUrl from './art/acid.svg'
+import plateUrl from './art/plate.svg'
+import mistUrl from './art/mist.svg'
 
 const models=new GLTFLoader()
 const images=new T.TextureLoader()
@@ -22,10 +24,11 @@ async function texture(url,x=1,y=1) {
   map.anisotropy=4
   return map
 }
-const [cast,grove,worlds,oak,leaves,grass,weave,stone,surf,magma,acid]=await Promise.all([
+const [cast,grove,worlds,oak,leaves,grass,weave,stone,surf,magma,acid,plate,mist]=await Promise.all([
   models.loadAsync(explorerUrl),models.loadAsync(meadowUrl),models.loadAsync(worldsUrl),
   texture(oakUrl),texture(leavesUrl),texture(grassUrl,20,20),texture(weaveUrl),
-  texture(stoneUrl),texture(surfUrl),texture(magmaUrl),texture(acidUrl)
+  texture(stoneUrl),texture(surfUrl),texture(magmaUrl),texture(acidUrl),
+  texture(plateUrl),texture(mistUrl,3,2)
 ])
 const bark=oak.clone()
 bark.center.set(.5,.5)
@@ -33,7 +36,8 @@ bark.rotation=Math.PI/2
 bark.repeat.set(2,1)
 const maps={
   Bark:bark,Oak:oak,Jacket:weave,Denim:weave,Pack:weave,Pocket:weave,Hood:weave,
-  Rock:stone,Pumice:stone,Obsidian:stone,Banner:weave,Plum:weave,Cut:oak
+  Rock:stone,Pumice:stone,Obsidian:stone,Banner:weave,Plum:weave,Cut:oak,
+  CloudWhite:mist,CloudBlue:mist,Sand:stone
 }
 for(const {scene} of [cast,grove,worlds]) scene.traverse(part=>{
   if(!part.isMesh) return
@@ -257,21 +261,27 @@ export function plantMeadow(meadow,ground) {
   scatter(meadow,'Daisy',flowers)
 }
 
-export function addBoards(platform,a,b,width,height=0,count=12,volcanic=false) {
+const boardStyles={
+  meadow:{map:oak,palette:[0xffedd5,0xffffff,0xffdabd,0xfff9e3]},
+  lava:{map:stone,palette:[0x917bbe,0x8069b4,0xa58bcc,0x9284c6]},
+  sea:{map:oak,palette:[0x70c7ce,0xabe4dd,0xffedc4,0xb0ebe8]},
+  acid:{map:plate,palette:[0xc5c4db,0xdbe8ff,0xd7d3e2,0xe2e6ef]}
+}
+export function addBoards(platform,a,b,width,height=0,count=12,style='meadow') {
+  const {map,palette}=boardStyles[style]
   const length=(b-a)/count
   const placements=Array.from({length:count},(_,i)=>{
     const transform=new T.Matrix4().makeScale(width,1,length-.004)
     if(i%3===0) transform.multiply(new T.Matrix4().makeRotationY(Math.PI))
     transform.setPosition(0,height,-a-(i+.5)*length)
-    const palette=volcanic?[0x917bbe,0x8069b4,0xa58bcc,0x9284c6]:[0xffedd5,0xffffff,0xffdabd,0xfff9e3]
-    return {transform,tint:new T.Color(palette[i%4])}
+    return {transform,tint:new T.Color(palette[i%palette.length])}
   })
   scatter(platform,'Board',placements)
-  if(volcanic) for(const part of platform.children) {
+  if(style!=='meadow') for(const part of platform.children) {
     if(part.material?.name!=='Oak') continue
     part.material=part.material.clone()
     part.material.color.set(0xfffaff)
-    stoneCover(part)
+    part.material.map=map
   }
 }
 export function canopy(world) {

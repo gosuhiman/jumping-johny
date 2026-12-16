@@ -20,4 +20,9 @@
   <use href="#bubbles" transform="translate(166 321) rotate(-63) scale(.78)"/>
   <use href="#bubbles" transform="translate(105 452) scale(.4)"/>
   <use href="#bubbles" transform="translate(260 199) scale(.3)"/>
+  <g fill="none" stroke="#789d24" stroke-width="6" opacity=".78">
+    <path d="M18 146Q79 249 184 177T294 50M280 326Q295 414 397 427T445 496M18 267Q77 214 131 231"/>
+    <circle cx="305" cy="235" r="13"/><circle cx="79" cy="391" r="22"/><circle cx="424" cy="162" r="31"/>
+  </g>
+  <path stroke="#fffac9" stroke-width="7" stroke-linecap="round" fill="none" d="M405 151Q414 139 428 144M67 386L75 380M321 338Q337 394 410 385M52 143Q75 177 115 165"/>
 </svg>

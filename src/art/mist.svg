@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="256">
+  <rect width="512" height="256" fill="#f3f8ff"/>
+  <defs>
+    <pattern id="billows" width="256" height="128" patternUnits="userSpaceOnUse">
+      <path d="M0 61Q41 71 60 41T123 32Q158 -7 211 40Q245 34 256 61V91Q195 88 160 108T73 96Q43 75 0 91Z" fill="#d5e5ff"/>
+      <path d="M80 76Q119 64 138 43C180 -1 218 49 187 68C166 84 146 56 172 49" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <path d="M33 53L40 64L54 68L40 73L33 86L29 73L18 68L29 63Z" fill="#fff"/>
+    </pattern>
+  </defs>
+  <rect width="512" height="256" fill="url(#billows)"/>
+</svg>

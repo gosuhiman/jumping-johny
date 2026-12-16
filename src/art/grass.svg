@@ -15,4 +15,12 @@
     <use href="#tuft" x="187" y="174"/><use href="#tuft" x="62" y="333"/><use href="#tuft" x="355" y="267"/>
     <use href="#tuft" x="337" y="453"/><use href="#tuft" x="460" y="229"/>
   </g>
+  <pattern id="blades" width="128" height="128" patternUnits="userSpaceOnUse">
+    <g fill="#88b85e" opacity=".62">
+      <path d="M13 21L3 11L15 17L21 5L19 20ZM75 64L58 53L77 60L89 49L81 65ZM36 110L35 97L42 106L53 100L45 111Z"/>
+      <ellipse cx="93" cy="92" rx="8" ry="3"/><ellipse cx="110" cy="100" rx="4" ry="2"/>
+    </g>
+    <path fill="#fffab4" d="M102 32L89 23L104 29L110 14L109 32ZM9 84L17 69L15 82L29 78L23 85Z"/>
+  </pattern>
+  <rect width="512" height="512" fill="url(#blades)"/>
 </svg>

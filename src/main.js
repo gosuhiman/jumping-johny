@@ -230,7 +230,7 @@ function makeCourse(track,count) {
   const surfaces=course.map(([a,b,w]) => {
     const platform = new T.Group()
     track.add(platform)
-    addBoards(platform,a,b,w,0,12,track===volcano)
+    addBoards(platform,a,b,w,0,12,track===volcano?'lava':'meadow')
     if(track===volcano) for(const side of [-1,1]) {
       box(platform,0xffbb60,side*(w/2-.09),.005,-(a+b)/2,.077,.012,b-a)
     }

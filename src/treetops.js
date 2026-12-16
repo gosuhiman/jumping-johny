@@ -73,7 +73,7 @@ function makeSide(context,parent,back,stage='forest') {
     world.add(platform)
     const mid = (a+b)/2
     wood(box(platform,0x874125,0,h-.427,-mid,width-.03,.27,b-a-.03,.08))
-    addBoards(platform,a,b,width,h,Math.max(4,Math.round((b-a)*2)))
+    addBoards(platform,a,b,width,h,Math.max(4,Math.round((b-a)*2)),extra?stage:'meadow')
     surfaces.push({a,b,h,width,platform})
     return platform
   }
