@@ -1,4 +1,5 @@
 import { makeSlide } from './slide.js'
+import { makeLaser } from './laser.ts'
 import { makeWorldMap } from './worldMap.js'
 import { makeTransitions } from './transitions.ts'
 import { makeEffects } from './effects.ts'
@@ -369,23 +370,10 @@ const keys = new Set()
 const pressed = (a,b) => Number(keys.has(a)||keys.has(b)||team.held(a))
 const info = document.querySelector('#info')
 let x=0, s=0, y=0, speed=0, checkpoint=0, grounded=true, won=false
-const target = new T.Group()
+const radius=.9
+const laser=makeLaser(radius)
+const {target}=laser
 scene.add(target)
-const radius = .9
-function effect(geometry, color, opacity) {
-  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({
-    color, opacity, transparent:true, depthWrite:false
-  }))
-  target.add(mesh)
-  return mesh
-}
-const ring = effect(new T.RingGeometry(.76,radius,64),0xff0022,1)
-const disc = effect(new T.CircleGeometry(radius,64),0xff0022,.3)
-ring.rotation.x = disc.rotation.x = -Math.PI/2
-const column = effect(new T.CylinderGeometry(radius,radius,24,32),0xff0033,.55)
-const core = effect(new T.CylinderGeometry(.25,.25,24,24),0xfff4e0,1)
-column.position.y = core.position.y = 12
-target.visible = false
 const shotInterval = 20
 let untilShot = shotInterval
 let hit = false
@@ -404,9 +392,8 @@ function updateLaser(dt) {
   if (before > 0 && untilShot <= 0) {
     hit = Math.hypot(x-target.position.x,s+target.position.z) <= radius
   }
-  column.visible = core.visible = untilShot <= 0 && untilShot > -.45
-  disc.material.opacity = .35 + .15*Math.sin(untilShot*10)
-  if (untilShot <= -.45) target.visible = false
+  if(untilShot<=-.65) target.visible=false
+  if(target.visible) laser.animate(untilShot,camera)
   if (untilShot <= -1) untilShot += shotInterval
   return before > 0 && untilShot <= 0 && hit
 }
@@ -889,6 +876,14 @@ function simulate(dt,elapsed) {
   }
   if(celebration) return celebrate(dt)
   if(won) return
+  if(hit && target.visible) {
+    updateLaser(elapsed)
+    if(untilShot<=-.3) changeScreen(()=>{
+      target.visible=false
+      reset(level==='sky' ? Math.max(0,checkpoint-1) : 0)
+    })
+    return
+  }
   if(caught) {
     purpleTime += elapsed
     if(purpleTime%10>=3.7) changeScreen(()=>startLevel('sky'))
@@ -977,8 +972,12 @@ function simulate(dt,elapsed) {
     return
   }
   const struck = updateLaser(elapsed)
-  if(struck || y < -5) {
-    return changeScreen(()=>reset(level==='sky' ? Math.max(0,checkpoint-1) : struck ? 0 : Math.max(0,checkpoint-2)))
+  if(struck) {
+    info.textContent='Trafienie!'
+    return
+  }
+  if(y < -5) {
+    return changeScreen(()=>reset(Math.max(0,checkpoint-(level==='sky'?1:2))))
   }
   if(lives===0 || updateGhosts(elapsed,lastY)) {
     showLives()
