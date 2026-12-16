@@ -1,5 +1,6 @@
 import { makeSlide } from './slide.js'
 import { makeEffects } from './effects.ts'
+import { houseWall, makeHouseFade } from './house.ts'
 import * as T from 'three'
 import { makeTreetops } from './treetops.js'
 import { makeTeam } from './team.js'
@@ -79,24 +80,32 @@ shape(tree,new T.CylinderGeometry(1.8,2,7.66,14),0x884325,0,-4.17,-1)
 box(tree,0xd78b43,0,-.17,-.95,3.8,.34,5.3,.04)
 const foliage = new T.Group()
 tree.add(foliage)
+const houseWalls=[]
+function wall(...args) {
+  const part=box(tree,...args)
+  houseWalls.push(houseWall(part))
+  return part
+}
 for(const side of [-1,1]) {
   oval(foliage,0x269449,side*1.35,.76,-1,1.05,1.42,1.85)
   oval(foliage,0x64c848,side*.95,.36,.83,1.14,1.05,.96)
-  box(tree,0x884522,side*1.54,1.25,-2, .28,2.5,3.1)
-  box(tree,0xc97931,side*1.14,1.2,-.44,.85,2.4,.18)
+  wall(0x884522,side*1.54,1.25,-2, .28,2.5,3.1)
+  wall(0xc97931,side*1.14,1.2,-.44,.85,2.4,.18)
 }
 const hollow = new T.Group()
 tree.add(hollow)
 hollow.visible=false
 shape(tree,new T.CylinderGeometry(2.15,2.4,7.66,16),0x743c21,0,-4.17,-4.65)
 box(tree,0xb96933,0,-.17,-5.1,3.8,.34,3,.04)
-for(const side of [-1,1]) box(tree,0x874325,side*1.72,1.24,-5,.34,2.5,3.4)
-box(tree,0x82421f,0,1.23,-6.55,3.5,2.5,.25)
+for(const side of [-1,1]) wall(0x874325,side*1.72,1.24,-5,.34,2.5,3.4)
+wall(0x82421f,0,1.23,-6.55,3.5,2.5,.25)
 const door = box(tree,0x82421f,0,1.23,-3.56,3.3,2.5,.25)
-box(tree,0xffcf5a,0,2.25,-.36,3.2,.3,.22)
+const doorSurface=houseWall(door).surface
+wall(0xffcf5a,0,2.25,-.36,3.2,.3,.22)
 const roof = shape(foliage,new T.ConeGeometry(3,1.6,4),0xe84e36,0,3.22,-1.9)
 roof.rotation.y=Math.PI/4
 oval(foliage,0x37ad48,0,2.35,-3.8,2.15,1.65,1.35)
+const fadeHouse=makeHouseFade(foliage,roof,houseWalls)
 tree.traverse(part=>{
   if(!part.isMesh || part===roof) return
   if(part.parent===foliage) leafCover(part)
@@ -309,7 +318,13 @@ const floors={}
 for(const [id,path] of Object.entries(routes)) {
   floors[id]=path.map((surface,i)=>({...surface,i,h:0,thickness:courseSpecs[id].thickness}))
 }
-floors.meadow.push({x:tree.position.x,a:11.5,b:19.65,h:0,width:3.8,thickness:8,tree:true})
+const houseStart=-tree.position.z
+floors.meadow.push(
+  {x:tree.position.x,a:houseStart-1.7,b:houseStart+6.6,h:0,width:3.8,thickness:8,tree:true},
+  ...houseWalls.map(wall=>wall.surface),
+  {x:tree.position.x,a:houseStart+.45,b:houseStart+3.55,h:2.5,width:2.8,thickness:.08}
+)
+const closedMeadow=[...floors.meadow,doorSurface]
 for(const [x,d,r] of stones) {
   floors.lava.push({x,a:d-r,b:d+r,h:0,width:2*r,round:true,thickness:6,stone:true})
 }
@@ -884,15 +899,15 @@ function simulate(dt,elapsed) {
   s+=ds*distance
   const lastY=y
   ;({y,vy:speed}=fall(y,speed,dt))
-  const contact=resolvePlatforms(floors[level],x,s,lastY,y,speed)
+  const surfaces=level==='meadow' && door.visible ? closedMeadow : floors[level]
+  const contact=resolvePlatforms(surfaces,x,s,lastY,y,speed)
   ;({x,d:s,y,vy:speed}=contact)
   const i=contact.floor?.i??-1
   const stone=contact.floor?.stone
   alcove.visible=level==='lava' && x>7 && s>11
   const treeX=Math.abs(x-tree.position.x)
   const depth=s+tree.position.z
-  const inTree=contact.floor?.tree || (level==='meadow' && treeX<=1.9 && depth>=-1.7 && depth<=6.45)
-  foliage.visible=level!=='meadow' || treeX>2.65 || depth< -2 || depth>7
+  const inTree=contact.floor?.tree || (level==='meadow' && treeX<=1.9 && depth>=-1.7 && depth<=6.6)
   hollow.visible=inTree && depth>1.7
   door.visible=!hollow.visible
   grounded=!!contact.floor
@@ -957,6 +972,7 @@ function simulate(dt,elapsed) {
   actor.move(grounded?'ground':'air',dx,ds,speed,balance)
   camera.position.set(x+5.3*Math.sin(yaw),4.6+Math.max(0,y)*.35,5.3*Math.cos(yaw)-s)
   camera.lookAt(x-2.2*Math.sin(yaw),.25+Math.max(0,y-1.6)*.8,-s-2.2*Math.cos(yaw))
+  if(level==='meadow') fadeHouse(dt,camera,hero,treeX,depth)
   if(level==='purple' && strikeZone.visible && purpleTime%10<3) {
     warning.textContent = 'Macki za '+Math.ceil(3-purpleTime%10)+' s!'
   }
