@@ -157,6 +157,11 @@ function guardHit(dt,lastY) {
 }
 function collectTreasure(pile) {
   if(!pile.visible) return
+  for(const guard of guards) {
+    if(guard.pile!==pile || !guard.body.visible) continue
+    const distance=pile===treeLoot ? .55 : 1.35
+    effects.pop(guard.body,0xffad43,guard.side*distance)
+  }
   effects.treasure(pile.getWorldPosition(new T.Vector3()))
   pile.visible=false
   points+=5
@@ -526,13 +531,15 @@ function updatePurple(dt,lastY) {
     p.y = .46+.07*Math.abs(Math.sin(phase*4))
     beast.rotation.y = chase ? Math.atan2(localX-p.x,-s-p.z) : .4*Math.cos(phase)
     if(Math.hypot(localX-p.x,s+p.z)>.7) continue
-    if(lastY>.9 && y<=.9 && speed<0) {
-      effects.pop(beast,0xf29dff)
+    const stomp=lastY>.9 && y<=.9 && speed<0
+    if(!stomp && !grounded) continue
+    const drift=p.x<localX ? -1.35 : 1.35
+    effects.pop(beast,0xf29dff,stomp ? 0 : drift)
+    if(stomp) {
       speed = 5
       y = .9
       grounded = false
-    } else if(grounded) {
-      beast.visible = false
+    } else {
       lives = Math.max(0,lives-.5)
     }
   }

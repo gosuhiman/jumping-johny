@@ -58,23 +58,25 @@ export function makeEffects(scene:T.Scene,camera:T.Camera,hero:T.Object3D) {
       })
     }
   }
-  function pop(body:T.Object3D,color:number) {
+  function pop(body:T.Object3D,color:number,drift=0) {
     // Remove the collision immediately. Animate a copy in world space even on moving decks.
     body.updateWorldMatrix(true,false)
     const echo=body.clone()
     body.matrixWorld.decompose(echo.position,echo.quaternion,echo.scale)
     body.visible=false
-    const base=echo.position.y,angle=echo.rotation.y,scale=echo.scale.clone()
+    const origin=echo.position.clone(),angle=echo.rotation.y,scale=echo.scale.clone()
     play(echo,.52,t=>{
       const squash=Math.sin(Math.PI*Math.min(1,t/.35))
       const rise=smoothstep(t,.19,1)
-      echo.position.y=base-.18*squash+1.12*rise
+      // Move sideways on contact so the player doesn't hide the whole animation.
+      echo.position.x=origin.x+drift*(1-(1-t)**3)
+      echo.position.y=origin.y-.18*squash+1.12*rise
       echo.rotation.y=angle+tau*rise
       echo.scale.copy(scale).multiplyScalar(1-rise)
       echo.scale.y*=1-.69*squash+.5*rise
       echo.scale.x*=1+.45*squash
     })
-    sparkle(echo.position.clone(),color,1.22,.12)
+    sparkle(origin.clone().setX(origin.x+drift*.65),color,1.22,.12)
   }
   function treasure(origin:T.Vector3) {
     sparkle(origin,0xffe536,1.46)

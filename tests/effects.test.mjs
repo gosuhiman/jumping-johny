@@ -20,6 +20,28 @@ test('A defeated enemy stops colliding immediately while its echo animates',()=>
   assert.equal(scene.children.length,0)
 })
 
+test('Guards fly apart independently of a collected treasure pile',()=>{
+  const scene=new Scene()
+  const effects=makeEffects(scene,new Camera(),new Group())
+  const pile=new Group()
+  scene.add(pile)
+  pile.position.x=5
+  for(const side of [-1,1]) {
+    const guard=new Group()
+    guard.name='guard'
+    pile.add(guard)
+    effects.pop(guard,0xffad43,side*1.35)
+  }
+  pile.visible=false
+  effects.tick(.2)
+  const echoes=scene.children.filter(child=>child.name==='guard')
+  assert.equal(echoes.length,2)
+  assert.ok(echoes.every(child=>child.visible))
+  assert.ok(echoes[0].position.x<4 && echoes[1].position.x>6)
+  effects.tick(.6)
+  assert.equal(scene.children.length,1)
+})
+
 test('Rewards follow a teleport and level changes clear every effect',()=>{
   const scene=new Scene(),hero=new Group()
   const effects=makeEffects(scene,new Camera(),hero)
